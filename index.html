@@ -96,6 +96,11 @@ table.ct{border-collapse:separate;border-spacing:0;min-width:100%;font-size:13px
 .panel .pb{overflow:auto;padding:14px 16px;flex:1;min-height:0}
 .panel .pf{display:grid;grid-template-columns:1fr 2fr;gap:10px;padding:12px 16px calc(14px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line)}
 .panel .pf.col{grid-template-columns:1fr}
+.pend{display:inline-block;font-size:10px;font-weight:700;color:#8A5A00;background:#FFF3D6;border:1px solid #EBD29A;border-radius:6px;padding:0 5px;margin-left:2px;vertical-align:2px}
+.odbar{position:sticky;bottom:0;margin-top:14px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-radius:14px;background:var(--card);border:1px solid var(--line);font-size:13px;color:var(--muted)}
+.odbar.dirty{background:#FFF7E0;border-color:#EAD9A6;color:#5A4300}
+.odbtns{display:flex;gap:6px;flex:none}
+.mbtns.three{flex-wrap:wrap}
 .helpbtn{font-size:18px;font-weight:700;color:var(--accent-d)}
 .panel.tall{height:92dvh}
 details.hp{background:var(--card);border:1px solid var(--line);border-radius:14px;margin-bottom:10px;overflow:hidden}
@@ -165,7 +170,7 @@ button.row{cursor:pointer}
 const KEY = 'shoot-settings:v1';
 const UIKEY = 'shoot-settings:ui:v1';
 const APP_TAG = 'shoot-settings';
-const APP_VERSION = '0.3.1';
+const APP_VERSION = '0.4.0';
 
 const FIELDS = {photographer:'フォトグラファー', scene:'シーン', stadium:'スタジアム', month:'月', timeslot:'時間帯', category:'カテゴリー',
   body:'ボディ', lens:'レンズ', ss:'シャッタースピード', f:'F値', iso:'ISO', metering:'測光モード', wb:'ホワイトバランス'};
@@ -422,30 +427,113 @@ function vOptions(){
     <p class="note">バージョン ${APP_VERSION}</p></div>`;
   return h;
 }
+/* Option editor works on a draft copy (view.od). Nothing is stored until 「保存する」. */
+function odStart(f){ view.od = clone(optList(f)); view.odTmp = 0; }
+function odLive(){ return view.od.filter(o => !o._del); }
+function odChanges(f){
+  const orig = optList(f), byId = Object.fromEntries(orig.map(o => [o.id, o]));
+  const c = {add:[], rename:[], hide:[], show:[], del:[], order:false};
+  for (const o of view.od){
+    const was = byId[o.id];
+    if (!was){ if (!o._del) c.add.push(o.label); continue; }
+    if (o._del){ c.del.push(was.label); continue; }
+    if (o.label !== was.label) c.rename.push({from:was.label, to:o.label, n:usage(f, o.id)});
+    if (o.hidden && !was.hidden) c.hide.push(o.label);
+    if (!o.hidden && was.hidden) c.show.push(o.label);
+  }
+  const a = orig.map(o => o.id).filter(id => view.od.some(x => x.id === id && !x._del));
+  const b = view.od.filter(o => !o._del && byId[o.id]).map(o => o.id);
+  c.order = a.join() !== b.join();
+  c.count = c.add.length + c.rename.length + c.hide.length + c.show.length + c.del.length + (c.order ? 1 : 0);
+  return c;
+}
+function changesHTML(c){
+  const li = [];
+  if (c.add.length) li.push(`追加：${c.add.map(esc).join('、')}`);
+  for (const r of c.rename) li.push(`名前の変更：${esc(r.from)} → ${esc(r.to)}${r.n ? `（記録${r.n}件の表示も変わります）` : ''}`);
+  if (c.hide.length) li.push(`一覧から外す：${c.hide.map(esc).join('、')}（記録には残ります）`);
+  if (c.show.length) li.push(`一覧に戻す：${c.show.map(esc).join('、')}`);
+  if (c.del.length) li.push(`削除：${c.del.map(esc).join('、')}`);
+  if (c.order) li.push('並び順の変更');
+  return '<ul style="margin:8px 0 0;padding-left:1.2em">' + li.map(x => `<li>${x}</li>`).join('') + '</ul>';
+}
 function vOptEditor(f){
-  const opts = optList(f);
-  const vis = opts.filter(o => !o.hidden), hid = opts.filter(o => o.hidden);
+  if (!view.od) odStart(f);
+  const orig = Object.fromEntries(optList(f).map(o => [o.id, o]));
+  const live = odLive(), vis = live.filter(o => !o.hidden), hid = live.filter(o => o.hidden), del = view.od.filter(o => o._del && orig[o.id]);
+  const tag = o => {
+    const w = orig[o.id], t = [];
+    if (!w) t.push('新規');
+    else {
+      if (o.label !== w.label) t.push('名前を変更');
+      if (o.hidden && !w.hidden) t.push('一覧から外す');
+      if (!o.hidden && w.hidden) t.push('一覧に戻す');
+    }
+    return t.map(x => `<span class="pend">${x}</span>`).join('');
+  };
+  const c = odChanges(f);
   let h = `<div class="wrap"><button class="link backbtn" data-a="opt-back">‹ 選択肢</button><h2 class="sec-h" style="margin-top:4px">${esc(fl(f))}</h2><div class="list">`;
   if (!vis.length) h += '<div class="row"><span class="lbl muted">まだありません</span></div>';
   vis.forEach((o, i) => {
-    const n = usage(f, o.id);
+    const n = orig[o.id] ? usage(f, o.id) : 0;
     if (view.renaming === o.id){
-      h += `<div class="row"><span class="addrow"><input id="renInput" type="text" maxlength="40" value="${esc(o.label)}" aria-label="新しい名前" enterkeyhint="done"><button class="btn small primary" data-a="ren-save" data-id="${o.id}">保存</button><button class="btn small" data-a="ren-cancel">やめる</button></span></div>`;
+      h += `<div class="row"><span class="addrow"><input id="renInput" type="text" maxlength="40" value="${esc(o.label)}" aria-label="新しい名前" enterkeyhint="done"><button class="btn small primary" data-a="ren-save" data-id="${esc(o.id)}">決定</button><button class="btn small" data-a="ren-cancel">やめる</button></span></div>`;
     } else {
-      h += `<div class="row"><span class="lbl">${esc(o.label)}${n ? `<br><span class="cnt">記録${n}件で使用中</span>` : ''}</span><span class="acts">
-        <button class="mini" data-a="opt-move" data-id="${o.id}" data-d="-1" aria-label="上へ" ${i === 0 ? 'disabled' : ''}>↑</button>
-        <button class="mini" data-a="opt-move" data-id="${o.id}" data-d="1" aria-label="下へ" ${i === vis.length - 1 ? 'disabled' : ''}>↓</button>
-        <button class="mini" data-a="ren-start" data-id="${o.id}">名前</button>
-        <button class="mini del" data-a="opt-del" data-id="${o.id}">削除</button></span></div>`;
+      h += `<div class="row"><span class="lbl">${esc(o.label)} ${tag(o)}${n ? `<br><span class="cnt">記録${n}件で使用中</span>` : ''}</span><span class="acts">
+        <button class="mini" data-a="opt-move" data-id="${esc(o.id)}" data-d="-1" aria-label="上へ" ${i === 0 ? 'disabled' : ''}>↑</button>
+        <button class="mini" data-a="opt-move" data-id="${esc(o.id)}" data-d="1" aria-label="下へ" ${i === vis.length - 1 ? 'disabled' : ''}>↓</button>
+        <button class="mini" data-a="ren-start" data-id="${esc(o.id)}">名前</button>
+        <button class="mini del" data-a="opt-del" data-id="${esc(o.id)}">${n ? '外す' : '削除'}</button></span></div>`;
     }
   });
   h += `</div><div class="addrow" style="margin-bottom:16px"><input id="optAddInput" type="text" maxlength="40" placeholder="新しい${esc(fl(f))}" aria-label="新しい${esc(fl(f))}" enterkeyhint="done"><button class="btn small primary" data-a="opt-add" data-f="${f}">追加</button></div>`;
   if (hid.length){
     h += '<h2 class="sec-h">一覧から外した選択肢</h2><p class="note">保存済みの記録には、そのまま残っています。</p><div class="list">';
-    for (const o of hid) h += `<div class="row"><span class="lbl">${esc(o.label)}<br><span class="cnt">記録${usage(f, o.id)}件</span></span><span class="acts"><button class="mini" data-a="opt-restore" data-id="${o.id}">戻す</button></span></div>`;
+    for (const o of hid) h += `<div class="row"><span class="lbl">${esc(o.label)} ${tag(o)}<br><span class="cnt">記録${orig[o.id] ? usage(f, o.id) : 0}件</span></span><span class="acts"><button class="mini" data-a="opt-restore" data-id="${esc(o.id)}">戻す</button></span></div>`;
     h += '</div>';
   }
+  if (del.length){
+    h += '<h2 class="sec-h">削除する予定</h2><div class="list">';
+    for (const o of del) h += `<div class="row"><span class="lbl" style="text-decoration:line-through;color:var(--muted)">${esc(o.label)}</span><span class="acts"><button class="mini" data-a="opt-undel" data-id="${esc(o.id)}">取り消す</button></span></div>`;
+    h += '</div>';
+  }
+  h += c.count
+    ? `<div class="odbar dirty" role="status"><span><b>未保存の変更 ${c.count}件</b></span><span class="odbtns"><button class="btn small" data-a="od-discard">元に戻す</button><button class="btn small primary" data-a="od-save">保存する</button></span></div>`
+    : `<div class="odbar" role="status"><span>✓ 変更はすべて保存されています</span></div>`;
   return h + '</div>';
+}
+async function odSave(f){
+  const c = odChanges(f);
+  if (!c.count) return true;
+  const ok = await dialog({title:'変更を保存しますか？', body:`${esc(fl(f))}の選択肢に、次の変更を保存します。${changesHTML(c)}`, ok:'保存する'});
+  if (!ok) return false;
+  let idMap = {};
+  const saved = commit(() => {
+    const next = [];
+    for (const o of view.od){
+      if (o._del) continue;
+      let id = o.id;
+      if (id.startsWith('tmp')){ id = 'o' + (data.nextId++); idMap[o.id] = id; }
+      next.push({id, label:o.label, hidden:!!o.hidden});
+    }
+    data.options[f] = next;
+  });
+  if (!saved) return false;
+  if (view.draft[f] && !findOpt(f, view.draft[f])) view.draft[f] = null;
+  if (ui.filter[f] && !findOpt(f, ui.filter[f])){ ui.filter[f] = null; saveUI(); }
+  odStart(f); view.renaming = null;
+  render(); toast('保存しました');
+  return true;
+}
+/* Before leaving the editor: returns true when it is fine to leave. */
+async function odLeave(){
+  if (!view.optField || !view.od) return true;
+  const f = view.optField, c = odChanges(f);
+  if (!c.count) return true;
+  const r = await dialog({title:'保存していない変更があります', body:`このまま移動すると、次の変更は保存されません。${changesHTML(c)}`, ok:'保存して移動', cancel:'編集に戻る', alt:'保存しない'});
+  if (r === 'alt') return true;
+  if (r === true) return await odSave(f);
+  return false;
 }
 
 /* ---------- sheets ---------- */
@@ -540,11 +628,12 @@ function helpTopics(){
     <li>人数が多いときは、表を横にスクロールできます。名前の行と項目名は固定されたままです</li>
     <li>「詳細・コピー」（または値をタップ）で詳細を開くと、編集・コピー・削除ができます</li></ul>`},
   {id:'options', title:'選択肢を編集する', body:`
-    <p>選択肢タブで項目を選ぶと、候補の一覧が開きます。</p>
+    <p>選択肢タブで項目を選ぶと、候補の一覧が開きます。追加・名前の変更・並べ替え・削除は、<b>画面の下の「保存する」を押すまで反映されません。</b>押すと変更の一覧が出るので、確かめてから保存してください。保存していない変更には「新規」「名前を変更」などの印がつきます。</p>
     <ul><li><b>追加</b>：一番下の入力欄から</li>
     <li><b>並べ替え</b>：↑ ↓ ボタンで</li>
     <li><b>名前</b>：名前を変えると、その選択肢を使っている過去の記録も、すべて新しい名前で表示されます。表記の修正向きです。別のものとして分けたいときは、名前を変えずに新しく追加してください</li>
-    <li><b>削除</b>：記録で使っていない選択肢は削除されます。記録で使っている選択肢は一覧から外れるだけで、記録には残ります。「一覧から外した選択肢」からいつでも戻せます</li>
+    <li><b>削除・外す</b>：記録で使っていない選択肢は「削除」、記録で使っている選択肢は「外す」になります。外した選択肢は一覧から消えるだけで、記録には残ります。「一覧から外した選択肢」からいつでも戻せます</li>
+    <li>保存しないまま別の画面に移ろうとすると、保存するかどうかを聞かれます。「元に戻す」で、保存していない変更をまとめて取り消せます</li>
     <li><b>項目名</b>：「${P}」「${SC}」などの項目名そのものも、選択肢タブの下のほうにある「項目名」から変えられます。記録の中身は変わりません</li></ul>`},
   {id:'backup', title:'バックアップ', body:`
     <p>データはこのiPhoneの中だけにあり、ほかの端末とは同期しません。機種変更のときや、万一データが消えたときに戻せるのはバックアップだけです。</p>
@@ -572,19 +661,19 @@ function sDetail(){
 }
 
 /* ---------- dialogs ---------- */
-function dialog({title, body = '', ok = 'OK', cancel = 'やめる', danger = false}){
+function dialog({title, body = '', ok = 'OK', cancel = 'やめる', danger = false, alt = null}){
   return new Promise(res => {
     const prev = document.activeElement;
     const m = $('#modal');
     m.innerHTML = `<div class="mbox" role="alertdialog" aria-modal="true" aria-labelledby="mt"><h2 id="mt">${esc(title)}</h2><div class="mbody">${body}</div>
-      <div class="mbtns">${cancel ? `<button class="btn" data-m="0">${esc(cancel)}</button>` : ''}<button class="btn ${danger ? 'danger' : 'primary'}" data-m="1">${esc(ok)}</button></div></div>`;
+      <div class="mbtns${alt ? ' three' : ''}">${alt ? `<button class="btn ghost-danger" data-m="2">${esc(alt)}</button>` : ''}${cancel ? `<button class="btn" data-m="0">${esc(cancel)}</button>` : ''}<button class="btn ${danger ? 'danger' : 'primary'}" data-m="1">${esc(ok)}</button></div></div>`;
     m.hidden = false;
     m.onclick = e => {
       const b = e.target.closest('[data-m]');
       if (!b) return;
       m.hidden = true; m.innerHTML = ''; m.onclick = null;
       if (prev && prev.isConnected && prev.focus) prev.focus({preventScroll:true});
-      res(b.dataset.m === '1');
+      res(b.dataset.m === '2' ? 'alt' : b.dataset.m === '1');
     };
     const btn = m.querySelector('[data-m="1"]'); if (btn) btn.focus();
   });
@@ -644,6 +733,8 @@ function addOption(f, label){
 async function handle(a, ds){
   switch (a){
     case 'tab':
+      if (ds.t !== view.tab && !(await odLeave())) break;
+      if (ds.t !== 'options') view.od = null;
       view.tab = ds.t; view.sheet = null; view.adding = null; view.renaming = null; view.renamingField = null;
       if (ds.t !== 'options') view.optField = null;
       render(); $('#main').scrollTop = 0; break;
@@ -703,55 +794,51 @@ async function handle(a, ds){
       if (commit(() => { delete data.records[k]; })){ view.sheet = null; render(); toast('削除しました'); }
       break;
     }
-    case 'opt-open': view.optField = ds.f; view.renaming = null; render(); $('#main').scrollTop = 0; break;
-    case 'opt-back': view.optField = null; view.renaming = null; render(); break;
+    case 'opt-open': view.optField = ds.f; odStart(ds.f); view.renaming = null; render(); $('#main').scrollTop = 0; break;
+    case 'opt-back': if (!(await odLeave())) break; view.optField = null; view.od = null; view.renaming = null; render(); break;
     case 'opt-add': {
       const i = $('#optAddInput'); if (!i) break;
       const label = i.value.trim(); if (!label) break;
-      if (optList(ds.f).some(o => o.label === label && !o.hidden)){ dialog({title:'同じ名前があります', body:esc(label) + ' はすでに一覧にあります。', cancel:null}); break; }
-      if (addOption(ds.f, label)){ render(); toast('追加しました'); const n = $('#optAddInput'); if (n) n.focus(); }
+      const same = view.od.find(o => o.label === label);
+      if (same && !same._del && !same.hidden){ dialog({title:'同じ名前があります', body:esc(label) + ' はすでに一覧にあります。', cancel:null}); break; }
+      if (same){ same._del = false; same.hidden = false; }
+      else view.od.push({id:'tmp' + (++view.odTmp), label, hidden:false});
+      render(); { const n = $('#optAddInput'); if (n) n.focus(); }
       break;
     }
     case 'opt-move': {
-      const f = view.optField, arr = data.options[f], d = Number(ds.d);
-      const vis = arr.filter(o => !o.hidden);
+      const arr = view.od, d = Number(ds.d);
+      const vis = arr.filter(o => !o.hidden && !o._del);
       const vi = vis.findIndex(o => o.id === ds.id), other = vis[vi + d];
       if (!other) break;
-      commit(() => {
-        const i1 = arr.findIndex(o => o.id === ds.id), i2 = arr.findIndex(o => o.id === other.id);
-        [arr[i1], arr[i2]] = [arr[i2], arr[i1]];
-      });
+      const i1 = arr.findIndex(o => o.id === ds.id), i2 = arr.findIndex(o => o.id === other.id);
+      [arr[i1], arr[i2]] = [arr[i2], arr[i1]];
       render(); break;
     }
     case 'ren-start': view.renaming = ds.id; render(); { const i = $('#renInput'); if (i){ i.focus(); i.select(); } } break;
     case 'ren-cancel': view.renaming = null; render(); break;
     case 'ren-save': {
-      const f = view.optField, o = findOpt(f, ds.id), i = $('#renInput');
+      const o = view.od.find(x => x.id === ds.id), i = $('#renInput');
       if (!o || !i) break;
       const label = i.value.trim();
       if (!label || label === o.label){ view.renaming = null; render(); break; }
-      if (optList(f).some(x => x.label === label && x.id !== o.id)){ dialog({title:'同じ名前があります', body:esc(label) + ' はすでにあります。別の名前にしてください。', cancel:null}); break; }
-      const n = usage(f, o.id);
-      if (n){
-        const ok = await dialog({title:'名前を変えますか？', body:`この選択肢を使っている記録が${n}件あります。過去の記録もすべて「${esc(label)}」と表示されるようになります。<br><br>別のものとして分けたいときは、名前を変えずに新しく追加してください。`, ok:'変更する'});
-        if (!ok) break;
-      }
-      if (commit(() => { o.label = label; })){ view.renaming = null; render(); toast('名前を変えました'); }
+      if (view.od.some(x => x.label === label && x.id !== o.id && !x._del)){ dialog({title:'同じ名前があります', body:esc(label) + ' はすでにあります。別の名前にしてください。', cancel:null}); break; }
+      o.label = label; view.renaming = null; render();
       break;
     }
     case 'opt-del': {
-      const f = view.optField, o = findOpt(f, ds.id); if (!o) break;
-      const n = usage(f, o.id);
-      if (n){
-        const ok = await dialog({title:'一覧から外しますか？', body:`「${esc(o.label)}」は記録${n}件で使われています。選ぶときの一覧からは外れますが、保存済みの記録にはそのまま残ります。あとで戻すこともできます。`, ok:'一覧から外す'});
-        if (ok && commit(() => { o.hidden = true; })){ render(); toast('一覧から外しました'); }
-      } else {
-        const ok = await dialog({title:'削除しますか？', body:`「${esc(o.label)}」を選択肢から削除します。この選択肢を使っている記録はありません。`, ok:'削除する', danger:true});
-        if (ok && commit(() => { data.options[f] = data.options[f].filter(x => x.id !== o.id); })){
-          if (view.draft[f] === o.id) view.draft[f] = null;
-          render(); toast('削除しました');
-        }
-      }
+      const f = view.optField, o = view.od.find(x => x.id === ds.id); if (!o) break;
+      if (o.id.startsWith('tmp')) view.od = view.od.filter(x => x !== o);
+      else if (usage(f, o.id)) o.hidden = true;
+      else o._del = true;
+      render(); break;
+    }
+    case 'opt-undel': { const o = view.od.find(x => x.id === ds.id); if (o){ o._del = false; render(); } break; }
+    case 'opt-restore': { const o = view.od.find(x => x.id === ds.id); if (o){ o.hidden = false; render(); } break; }
+    case 'od-save': await odSave(view.optField); break;
+    case 'od-discard': {
+      const ok = await dialog({title:'変更を元に戻しますか？', body:'保存していない変更をすべて取り消して、保存済みの状態に戻します。' + changesHTML(odChanges(view.optField)), ok:'元に戻す'});
+      if (ok){ odStart(view.optField); view.renaming = null; render(); toast('元に戻しました'); }
       break;
     }
     case 'fld-start': view.renamingField = ds.f; render(); { const i = $('#fldInput'); if (i){ i.focus(); i.select(); } } break;
@@ -768,11 +855,6 @@ async function handle(a, ds){
       const f = ds.f;
       if (ALL_FIELDS.some(x => x !== f && fl(x) === FIELDS[f])){ dialog({title:'戻せません', body:'初期の名前「' + esc(FIELDS[f]) + '」を、ほかの項目で使っています。先にそちらの名前を変えてください。', cancel:null}); break; }
       if (commit(() => { delete data.fieldLabels[f]; })){ render(); toast('初期の名前に戻しました'); }
-      break;
-    }
-    case 'opt-restore': {
-      const o = findOpt(view.optField, ds.id);
-      if (o && commit(() => { o.hidden = false; })){ render(); toast('一覧に戻しました'); }
       break;
     }
     case 'export': await doExport(); break;
