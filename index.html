@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="撮影設定">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#F4F3EF">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>撮影設定</title>
+<meta name="claude:search" content="A mobile web app for photographers to save camera settings by scene, stadium, month and day or night game, then compare several photographers' settings side by side in a table. Settings are picked by tapping chips; options can be added, renamed, reordered and hidden. Data stays in the browser with JSON backup export and import."><style>
+:root{--bg:#F4F3EF;--card:#FFFFFF;--ink:#1B1B1D;--muted:#5E5E66;--faint:#8A8880;--line:#E3E1DA;--line2:#EEECE6;--chip:#D9D6CC;--accent:#2B5797;--accent-d:#1E3F70;--danger:#B3261E;--soft:#E7E5DE}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+button{font-family:inherit;color:inherit}
+.app{height:100vh;height:100dvh;display:flex;flex-direction:column}
+header.top{padding:calc(14px + env(safe-area-inset-top)) 20px 10px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+header.top h1{margin:0;font-size:22px;font-weight:700;letter-spacing:.02em}
+main{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch}
+main.compare{overflow:hidden;display:flex;flex-direction:column}
+nav.tabs{background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:4px 0 calc(6px + env(safe-area-inset-bottom))}
+nav.tabs button{min-height:52px;border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;color:var(--muted);cursor:pointer}
+nav.tabs button[aria-current="page"]{color:var(--accent);font-weight:700}
+.wrap{padding:4px 16px 16px}
+.sec-h{margin:18px 4px 8px;font-size:13px;font-weight:700;color:var(--muted);letter-spacing:.04em}
+.grp{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 12px 14px;margin-bottom:10px}
+.grp h3{margin:0 0 10px;font-size:14px;font-weight:700;display:flex;align-items:center;gap:8px}
+.req{font-size:10px;font-weight:700;color:var(--accent);border:1px solid var(--accent);border-radius:6px;padding:1px 5px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips.months{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.chip{min-height:38px;padding:0 13px;border:1px solid var(--chip);border-radius:19px;background:var(--card);font-size:14px;cursor:pointer}
+.months .chip{padding:0}
+.chip.on{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
+.chip.add{border-style:dashed;color:var(--muted)}
+.addrow{display:flex;gap:6px;width:100%;align-items:center}
+input[type=text]{flex:1;min-width:0;min-height:40px;border:1px solid var(--chip);border-radius:10px;padding:0 12px;font-size:16px;font-family:inherit;background:#fff;color:var(--ink)}
+.btn{min-height:44px;padding:0 16px;border:1px solid var(--chip);border-radius:12px;background:var(--card);font-size:15px;cursor:pointer}
+.btn.small{min-height:40px;padding:0 12px;font-size:14px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
+.btn.danger{background:var(--danger);border-color:var(--danger);color:#fff;font-weight:700}
+.btn.ghost-danger{color:var(--danger)}
+.link{border:0;background:none;color:var(--accent);font-size:14px;font-weight:700;cursor:pointer;padding:8px 4px;min-height:40px}
+.savebar{position:sticky;bottom:0;padding:12px 0 4px;background:linear-gradient(rgba(244,243,239,0),var(--bg) 30%)}
+.savebar .btn{width:100%;min-height:50px;font-size:16px}
+.banner{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#E4EAF4;color:var(--accent-d);border-radius:12px;padding:6px 6px 6px 14px;font-size:13px;margin:4px 0 6px}
+.muted{color:var(--muted)}
+.startcopy{display:flex;align-items:center;gap:12px;width:100%;margin:8px 0 2px;padding:12px 12px 12px 14px;border:1px solid #C9D4E8;border-radius:14px;background:#EEF2F9;text-align:left;cursor:pointer;min-height:60px}
+.sc-ic{flex:none;width:38px;height:38px;border-radius:19px;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center}
+.sc-tx{flex:1;display:flex;flex-direction:column;gap:2px}
+.sc-tx b{font-size:15px;color:var(--accent-d)}
+.sc-tx small{font-size:12px;color:var(--muted)}
+.sc-ar{font-size:22px;color:var(--accent)}
+.recrow{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:10px 14px;border:0;border-bottom:1px solid var(--line2);background:none;text-align:left;cursor:pointer;min-height:56px}
+.recrow:last-child{border-bottom:0}
+.recrow .r1{font-size:14px;font-weight:700}
+.recrow .r2{font-size:12px;color:var(--muted);margin-top:2px}
+.recrow .r3{font-size:12px;color:var(--ink);text-align:right;white-space:nowrap;line-height:1.5}
+.searchbox{width:100%;margin:2px 0 12px}
+/* compare */
+.fbar{padding:0 16px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pill{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 10px;border:1px solid var(--chip);border-radius:10px;background:var(--card);cursor:pointer;min-height:48px;text-align:left;min-width:0}
+.pill small{font-size:11px;color:var(--muted)}
+.pill b{font-size:14px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fsub{display:flex;justify-content:space-between;align-items:center;padding:2px 18px 6px;font-size:12px;color:var(--muted)}
+.cmp{flex:1;min-height:0;overflow:auto;-webkit-overflow-scrolling:touch;padding:0 0 16px}
+table.ct{border-collapse:separate;border-spacing:0;min-width:100%;font-size:13px}
+.ct thead th{position:sticky;top:0;z-index:3;background:var(--ink);color:#fff;font-weight:700;text-align:left;padding:10px 8px;min-width:88px;white-space:nowrap}
+.ct thead th.corner{left:0;z-index:4;min-width:64px;width:64px;font-size:11px;font-weight:400;color:#C9C7C0}
+.ct tr.gh th{background:var(--bg);text-align:left;padding:16px 0 6px;font-size:14px;font-weight:700}
+.ct tr.gh th span{position:sticky;left:16px;display:inline-flex;align-items:baseline;gap:8px;white-space:normal;max-width:calc(100vw - 32px);line-height:1.5}
+.ct tr.gh th span::before{content:"";flex:none;width:6px;height:6px;border-radius:3px;background:var(--accent);transform:translateY(-2px)}
+.ct th.rl{position:sticky;left:0;z-index:1;background:var(--card);color:var(--muted);font-size:12px;font-weight:400;text-align:left;padding:0 8px 0 16px;border-bottom:1px solid var(--line2);white-space:nowrap}
+.ct td{background:var(--card);border-bottom:1px solid var(--line2);padding:0;white-space:nowrap}
+.ct td.none{color:var(--faint);padding:0 8px}
+.ct tr.last th.rl,.ct tr.last td{border-bottom:1px solid var(--line)}
+.ct tr.act td{padding:6px 6px 8px}
+.openbtn{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 10px;border:1px solid #C9D4E8;border-radius:9px;background:#EEF2F9;color:var(--accent-d);font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.cell{display:block;width:100%;min-height:40px;border:0;background:none;text-align:left;padding:0 8px;font-size:13px;cursor:pointer}
+.cell.b{font-weight:700}
+.cell .muted{font-weight:400}
+.empty{padding:40px 24px;text-align:center;color:var(--muted);font-size:14px;line-height:1.7}
+.hint{padding:12px 16px 0;font-size:11px;color:var(--muted)}
+/* sheet */
+.sheet{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;justify-content:flex-end}
+.sheet[hidden]{display:none}
+.sheet .back{position:absolute;inset:0;background:rgba(20,20,22,.38);border:0}
+.sheet .panel{position:relative;background:var(--bg);border-radius:18px 18px 0 0;max-height:92dvh;display:flex;flex-direction:column}
+.panel .ph{display:flex;justify-content:space-between;align-items:center;padding:14px 16px 10px 20px;border-bottom:1px solid var(--line)}
+.panel .ph h2{margin:0;font-size:18px}
+.panel .pb{overflow:auto;padding:14px 16px;flex:1;min-height:0}
+.panel .pf{display:grid;grid-template-columns:1fr 2fr;gap:10px;padding:12px 16px calc(14px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line)}
+.panel .pf.col{grid-template-columns:1fr}
+.iconbtn{width:44px;height:44px;border:0;border-radius:22px;background:var(--soft);display:flex;align-items:center;justify-content:center;cursor:pointer}
+.kv{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.kv div{display:flex;justify-content:space-between;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line2);font-size:14px}
+.kv div:last-child{border-bottom:0}
+.kv span:first-child{color:var(--muted)}
+.kv span:last-child{text-align:right}
+/* options */
+.list{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:14px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:50px;padding:6px 10px 6px 14px;border:0;border-bottom:1px solid var(--line2);background:none;font-size:15px;text-align:left}
+.row:last-child{border-bottom:0}
+button.row{cursor:pointer}
+.row .lbl{flex:1;min-width:0;overflow-wrap:anywhere}
+.row .cnt{font-size:11px;color:var(--muted);white-space:nowrap}
+.row .acts{display:flex;gap:4px}
+.mini{min-width:40px;height:40px;border:1px solid var(--line);border-radius:10px;background:#fff;font-size:13px;cursor:pointer;padding:0 8px}
+.mini:disabled{opacity:.35}
+.mini.del{color:var(--danger)}
+.note{font-size:12px;color:var(--muted);line-height:1.7;margin:0 4px 14px}
+.backbtn{display:inline-flex;align-items:center;gap:2px;margin:0 0 6px -6px}
+/* modal & toast */
+#modal{position:fixed;inset:0;z-index:40;background:rgba(20,20,22,.45);display:flex;align-items:center;justify-content:center;padding:24px}
+#modal[hidden]{display:none}
+.mbox{background:var(--card);border-radius:16px;padding:20px;width:100%;max-width:360px;max-height:86dvh;overflow:auto}
+.mbox h2{margin:0 0 8px;font-size:17px}
+.mbody{font-size:14px;line-height:1.7;color:var(--ink)}
+.mbtns{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+.mini-t{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
+.mini-t th,.mini-t td{padding:6px 4px;border-bottom:1px solid var(--line2);text-align:left}
+.mini-t th{color:var(--muted);font-weight:400}
+.mini-t .chg{color:var(--accent);font-weight:700}
+#toast{position:fixed;left:50%;top:calc(12px + env(safe-area-inset-top));transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:20px;font-size:14px;z-index:50;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.show{opacity:1}
+@media (prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top"><h1 id="title">設定を登録</h1><div id="headAct"></div></header>
+  <main id="main"></main>
+  <nav class="tabs" aria-label="画面の切り替え">
+    <button data-a="tab" data-t="register"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>登録</button>
+    <button data-a="tab" data-t="compare"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h16M9 5v14"/></svg>比較</button>
+    <button data-a="tab" data-t="options"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>選択肢</button>
+  </nav>
+</div>
+<div id="sheet" class="sheet" hidden></div>
+<div id="modal" hidden></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<input id="fileIn" type="file" accept="application/json,.json" hidden>
+<script>
+'use strict';
+const KEY = 'shoot-settings:v1';
+const UIKEY = 'shoot-settings:ui:v1';
+const APP_TAG = 'shoot-settings';
+const APP_VERSION = '0.1.1';
+
+const FIELDS = {photographer:'フォトグラファー', scene:'シーン', stadium:'スタジアム', month:'月', timeslot:'時間帯', category:'カテゴリー',
+  body:'ボディ', lens:'レンズ', ss:'シャッタースピード', f:'F値', iso:'ISO', metering:'測光モード', wb:'ホワイトバランス'};
+const SHORT = {ss:'SS', metering:'測光', wb:'WB'};
+const COND = ['photographer','scene','stadium','month','timeslot','category'];
+const CAM = ['body','lens','ss','f','iso','metering','wb'];
+const REQ = ['photographer','scene','stadium','month','timeslot'];
+const OPT_FIELDS = ['photographer','scene','stadium','timeslot','category','body','lens','ss','f','iso','metering','wb'];
+const DEFAULTS = {
+  photographer:['本人','先輩','師匠'],
+  scene:['試合前スナップ','ブース','看板','イベント','バス入り','ロッカーアウト','選手入場','セレモニー','スタメン集合','円陣','試合中','客席','得点シーン','試合後','ウイニングフォト','選手スナップ','記者会見'],
+  stadium:[],
+  timeslot:['デーゲーム','ナイトゲーム'],
+  category:['Jリーグ','Bリーグ','WEリーグ'],
+  body:['R1','1DXⅢ','α1Ⅱ','α1','R6Ⅱ'],
+  lens:['100-300','100-300+1.4x','24-105','24-70','100-400','50-150','200-400','20-70'],
+  ss:['1/125以下','1/250','1/320','1/400','1/640','1/800','1/1000','1/1250','1/1600','1/2000','1/2500','1/3200','1/4000以上'],
+  f:['f2.0','f2.8','f3.2','f4.0','f5.0','f5.6','f6.3','f7.1','f8.0'],
+  iso:['100','200','400','640','800','1000','1250','1600','2000','2500','3200','4000','5000','6400','8000以上'],
+  metering:['評価測光（マルチ測光）','部分測光','スポット測光','中央重点測光','不明'],
+  wb:['3500','3800','4000','4200','4500','4800','5000','5200','5500','5800','6000','6500','7000','不明']
+};
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clone = o => JSON.parse(JSON.stringify(o));
+
+/* ---------- data ---------- */
+function makeDefault(){
+  const d = {v:1, nextId:1, options:{}, records:{}};
+  for (const f of OPT_FIELDS) d.options[f] = DEFAULTS[f].map(label => ({id:'o' + (d.nextId++), label, hidden:false}));
+  return d;
+}
+function validData(d){
+  return !!d && typeof d === 'object' && d.options && typeof d.options === 'object' &&
+    d.records && typeof d.records === 'object' && Number.isFinite(d.nextId);
+}
+let loadProblem = false;
+function loadData(){
+  let s = null;
+  try { s = localStorage.getItem(KEY); } catch(e){ loadProblem = true; return makeDefault(); }
+  if (!s) return makeDefault();
+  try {
+    const d = JSON.parse(s);
+    if (!validData(d)) throw new Error('bad');
+    for (const f of OPT_FIELDS) if (!Array.isArray(d.options[f])) d.options[f] = [];
+    return d;
+  } catch(e){
+    loadProblem = true;
+    try { localStorage.setItem(KEY + ':unreadable', s); } catch(_){}
+    return makeDefault();
+  }
+}
+function persist(){
+  try {
+    const s = JSON.stringify(data);
+    localStorage.setItem(KEY, s);
+    return localStorage.getItem(KEY) === s;
+  } catch(e){ return false; }
+}
+function commit(fn){
+  const before = JSON.stringify(data);
+  fn();
+  if (persist()) return true;
+  data = JSON.parse(before);
+  dialog({title:'保存できませんでした', body:'端末の保存領域に書き込めませんでした。変更は反映していません。', cancel:null});
+  return false;
+}
+let data = loadData();
+
+function loadUI(){
+  const base = {filter:{scene:null, stadium:null, month:null, timeslot:null, people:null}, last:{}};
+  try { const u = JSON.parse(localStorage.getItem(UIKEY) || 'null'); if (u && u.filter) return {filter:{...base.filter, ...u.filter}, last:u.last || {}}; } catch(e){}
+  return base;
+}
+function saveUI(){ try { localStorage.setItem(UIKEY, JSON.stringify(ui)); } catch(e){} }
+let ui = loadUI();
+
+const optList = f => data.options[f] || [];
+const findOpt = (f, id) => optList(f).find(o => o.id === id);
+function labelOf(f, v){
+  if (v == null || v === '') return '';
+  if (f === 'month') return v + '月';
+  const o = findOpt(f, v);
+  return o ? o.label : '（不明な選択肢）';
+}
+const recKey = r => [r.photographer, r.scene, r.stadium, r.month, r.timeslot].join('|');
+const usage = (f, id) => Object.values(data.records).filter(r => r[f] === id).length;
+function cleanDraft(d){
+  const out = {};
+  for (const f of [...COND, ...CAM]){
+    const v = d ? d[f] : null;
+    if (f === 'month') out[f] = Number.isInteger(v) && v >= 1 && v <= 12 ? v : null;
+    else out[f] = v && findOpt(f, v) ? v : null;
+  }
+  return out;
+}
+
+/* ---------- view state ---------- */
+const view = {tab:'register', draft:cleanDraft(ui.last), editingKey:null, copyFrom:false, adding:null, pq:{person:null, q:''},
+  optField:null, renaming:null, sheet:null, fdraft:null, detailKey:null};
+
+/* ---------- render ---------- */
+const TITLES = {register:'設定を登録', compare:'設定を比べる', options:'選択肢の編集'};
+function render(){
+  $('#title').textContent = view.tab === 'register' && view.editingKey ? '設定を編集' : TITLES[view.tab];
+  document.querySelectorAll('nav.tabs button').forEach(b => { if (b.dataset.t === view.tab) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });
+  const main = $('#main');
+  main.className = view.tab;
+  main.innerHTML = view.tab === 'register' ? vRegister() : view.tab === 'compare' ? vCompare() : vOptions();
+  renderSheet();
+}
+
+function vRegister(){
+  let h = '<div class="wrap">';
+  if (loadProblem) h += '<div class="banner">保存データを読み込めなかったため、初期状態で開いています。</div>';
+  if (view.editingKey) h += '<div class="banner">登録済みの設定を編集しています<button class="link" data-a="cancel-edit">やめる</button></div>';
+  else if (view.copyFrom) h += '<div class="banner">コピーした設定です。変える項目を選んで保存してください<button class="link" data-a="cancel-edit">やめる</button></div>';
+  if (!view.editingKey && Object.keys(data.records).length){
+    h += `<button class="startcopy" data-a="open-pickrec"><span class="sc-ic" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></span><span class="sc-tx"><b>登録済みの設定をコピーして始める</b><small>似た設定をもとに、すぐ登録できます</small></span><span class="sc-ar" aria-hidden="true">›</span></button>`;
+  }
+  h += '<h2 class="sec-h">撮影条件</h2>';
+  for (const f of COND) h += chipGroup(f);
+  h += '<h2 class="sec-h">カメラ設定</h2>';
+  for (const f of CAM) h += chipGroup(f);
+  h += `<div class="savebar"><button class="btn primary" data-a="save">${view.editingKey ? '変更を保存' : '保存する'}</button></div></div>`;
+  return h;
+}
+function chip(f, v, label, on){
+  return `<button class="chip${on ? ' on' : ''}" data-a="pick" data-f="${f}" data-v="${esc(v)}" aria-pressed="${on}">${esc(label)}</button>`;
+}
+function chipGroup(f){
+  const cur = view.draft[f];
+  let c = '';
+  if (f === 'month'){
+    for (let m = 1; m <= 12; m++) c += chip(f, m, m + '月', cur === m);
+  } else {
+    for (const o of optList(f)){
+      if (o.hidden && o.id !== cur) continue;
+      c += chip(f, o.id, o.label + (o.hidden ? '（非表示）' : ''), cur === o.id);
+    }
+    if (view.adding === f){
+      c += `<span class="addrow"><input id="addInput" type="text" maxlength="40" placeholder="新しい${FIELDS[f]}" enterkeyhint="done" aria-label="新しい${FIELDS[f]}"><button class="btn small primary" data-a="add-confirm" data-f="${f}">追加</button><button class="btn small" data-a="add-cancel">やめる</button></span>`;
+    } else {
+      c += `<button class="chip add" data-a="add-start" data-f="${f}">＋追加</button>`;
+    }
+  }
+  const req = REQ.includes(f) ? '<span class="req">必須</span>' : '';
+  return `<section class="grp"><h3>${FIELDS[f]}${req}</h3><div class="chips${f === 'month' ? ' months' : ''}">${c}</div></section>`;
+}
+
+function peopleCols(F){
+  const all = optList('photographer');
+  if (!F.people) return all.filter(o => !o.hidden);
+  return all.filter(o => F.people.includes(o.id));
+}
+function matchRecords(F){
+  return Object.entries(data.records).filter(([, r]) =>
+    (!F.scene || r.scene === F.scene) && (!F.stadium || r.stadium === F.stadium) &&
+    (!F.month || r.month === F.month) && (!F.timeslot || r.timeslot === F.timeslot));
+}
+function timeLabel(F){
+  const m = F.month ? F.month + '月' : '';
+  const t = F.timeslot ? labelOf('timeslot', F.timeslot).replace('ゲーム','') : '';
+  return m && t ? m + '・' + t : (m || t || 'すべて');
+}
+const idx = (f, id) => { const i = optList(f).findIndex(o => o.id === id); return i < 0 ? 9999 : i; };
+
+function vCompare(){
+  const F = ui.filter;
+  const people = peopleCols(F);
+  const pill = (k, v) => `<button class="pill" data-a="open-filter"><small>${k}</small><b>${esc(v)}</b></button>`;
+  let h = `<div class="fbar">${pill('シーン', F.scene ? labelOf('scene', F.scene) : 'すべて')}${pill('スタジアム', F.stadium ? labelOf('stadium', F.stadium) : 'すべて')}${pill('時期', timeLabel(F))}</div>
+    <div class="fsub"><span>${people.length}人を表示</span><button class="link" data-a="open-filter">条件を変える</button></div>`;
+  if (!people.length) return h + '<div class="empty">表示する人が選ばれていません。<br>「条件を変える」から選んでください。</div>';
+  const pids = new Set(people.map(p => p.id));
+  const recs = matchRecords(F).filter(([, r]) => pids.has(r.photographer));
+  if (!recs.length){
+    const none = Object.keys(data.records).length === 0;
+    return h + `<div class="empty">${none ? 'まだ記録がありません。<br>「登録」から設定を追加してください。' : 'この条件に合う記録はありません。'}</div>`;
+  }
+  const groups = new Map();
+  for (const [k, r] of recs){
+    const gk = [r.scene, r.stadium, r.month, r.timeslot].join('|');
+    if (!groups.has(gk)) groups.set(gk, {scene:r.scene, stadium:r.stadium, month:r.month, timeslot:r.timeslot, byP:{}});
+    groups.get(gk).byP[r.photographer] = k;
+  }
+  const list = [...groups.values()].sort((a, b) =>
+    idx('scene', a.scene) - idx('scene', b.scene) || idx('stadium', a.stadium) - idx('stadium', b.stadium) ||
+    a.month - b.month || idx('timeslot', a.timeslot) - idx('timeslot', b.timeslot));
+  let t = `<table class="ct"><thead><tr><th class="corner" scope="col">項目</th>${people.map(p => `<th scope="col">${esc(p.label)}</th>`).join('')}</tr></thead><tbody>`;
+  for (const g of list){
+    const head = [F.scene ? null : labelOf('scene', g.scene), labelOf('stadium', g.stadium), g.month + '月', labelOf('timeslot', g.timeslot)].filter(Boolean).join('・');
+    t += `<tr class="gh"><th colspan="${people.length + 1}" scope="colgroup"><span>${esc(head)}</span></th></tr>`;
+    CAM.forEach(f => {
+      t += `<tr><th class="rl" scope="row">${SHORT[f] || FIELDS[f]}</th>`;
+      for (const p of people){
+        const k = g.byP[p.id];
+        if (!k){ t += '<td class="none">―</td>'; continue; }
+        const v = labelOf(f, data.records[k][f]);
+        const bold = ['ss','f','iso'].includes(f) ? ' b' : '';
+        t += `<td><button class="cell${bold}" data-a="open" data-k="${esc(k)}">${v ? esc(v) : '<span class="muted">未入力</span>'}</button></td>`;
+      }
+      t += '</tr>';
+    });
+    t += '<tr class="last act"><th class="rl" scope="row"><span class="sr">操作</span></th>';
+    for (const p of people){
+      const k = g.byP[p.id];
+      t += k ? `<td><button class="openbtn" data-a="open" data-k="${esc(k)}" aria-label="${esc(p.label)}の設定を開く">詳細・コピー</button></td>` : '<td></td>';
+    }
+    t += '</tr>';
+  }
+  t += '</tbody></table>';
+  return h + `<div class="cmp">${t}<p class="hint">「―」はその条件の記録がない人。「詳細・コピー」から、その設定の編集やコピーができます（値をタップしても開けます）。</p></div>`;
+}
+
+function vOptions(){
+  if (view.optField) return vOptEditor(view.optField);
+  let h = '<div class="wrap"><h2 class="sec-h">選択肢</h2><div class="list">';
+  for (const f of OPT_FIELDS){
+    const n = optList(f).filter(o => !o.hidden).length;
+    h += `<button class="row" data-a="opt-open" data-f="${f}"><span class="lbl">${FIELDS[f]}</span><span class="cnt">${n}件 ›</span></button>`;
+  }
+  h += '</div><p class="note">月は1〜12月で固定です。</p>';
+  const n = Object.keys(data.records).length;
+  h += `<h2 class="sec-h">データ</h2><p class="note">記録 ${n}件。データはこのiPhoneの中だけに保存されています。機種変更やもしもの時のために、ときどき書き出しておいてください。</p>
+    <div class="list"><button class="row" data-a="export"><span class="lbl">バックアップを書き出す</span><span class="cnt">›</span></button>
+    <button class="row" data-a="copy-backup"><span class="lbl">バックアップをコピー（テキスト）</span><span class="cnt">›</span></button>
+    <button class="row" data-a="import"><span class="lbl">バックアップから読み込む</span><span class="cnt">›</span></button></div>
+    <p class="note">バージョン ${APP_VERSION}</p></div>`;
+  return h;
+}
+function vOptEditor(f){
+  const opts = optList(f);
+  const vis = opts.filter(o => !o.hidden), hid = opts.filter(o => o.hidden);
+  let h = `<div class="wrap"><button class="link backbtn" data-a="opt-back">‹ 選択肢</button><h2 class="sec-h" style="margin-top:4px">${FIELDS[f]}</h2><div class="list">`;
+  if (!vis.length) h += '<div class="row"><span class="lbl muted">まだありません</span></div>';
+  vis.forEach((o, i) => {
+    const n = usage(f, o.id);
+    if (view.renaming === o.id){
+      h += `<div class="row"><span class="addrow"><input id="renInput" type="text" maxlength="40" value="${esc(o.label)}" aria-label="新しい名前" enterkeyhint="done"><button class="btn small primary" data-a="ren-save" data-id="${o.id}">保存</button><button class="btn small" data-a="ren-cancel">やめる</button></span></div>`;
+    } else {
+      h += `<div class="row"><span class="lbl">${esc(o.label)}${n ? `<br><span class="cnt">記録${n}件で使用中</span>` : ''}</span><span class="acts">
+        <button class="mini" data-a="opt-move" data-id="${o.id}" data-d="-1" aria-label="上へ" ${i === 0 ? 'disabled' : ''}>↑</button>
+        <button class="mini" data-a="opt-move" data-id="${o.id}" data-d="1" aria-label="下へ" ${i === vis.length - 1 ? 'disabled' : ''}>↓</button>
+        <button class="mini" data-a="ren-start" data-id="${o.id}">名前</button>
+        <button class="mini del" data-a="opt-del" data-id="${o.id}">削除</button></span></div>`;
+    }
+  });
+  h += `</div><div class="addrow" style="margin-bottom:16px"><input id="optAddInput" type="text" maxlength="40" placeholder="新しい${FIELDS[f]}" aria-label="新しい${FIELDS[f]}" enterkeyhint="done"><button class="btn small primary" data-a="opt-add" data-f="${f}">追加</button></div>`;
+  if (hid.length){
+    h += '<h2 class="sec-h">一覧から外した選択肢</h2><p class="note">保存済みの記録には、そのまま残っています。</p><div class="list">';
+    for (const o of hid) h += `<div class="row"><span class="lbl">${esc(o.label)}<br><span class="cnt">記録${usage(f, o.id)}件</span></span><span class="acts"><button class="mini" data-a="opt-restore" data-id="${o.id}">戻す</button></span></div>`;
+    h += '</div>';
+  }
+  return h + '</div>';
+}
+
+/* ---------- sheets ---------- */
+let sheetOpener = null;
+function renderSheet(){
+  const s = $('#sheet');
+  if (!view.sheet){
+    const wasOpen = !s.hidden;
+    s.hidden = true; s.innerHTML = '';
+    if (wasOpen && sheetOpener && sheetOpener.isConnected) sheetOpener.focus({preventScroll:true});
+    sheetOpener = null;
+    return;
+  }
+  const opening = s.hidden;
+  if (opening) sheetOpener = document.activeElement;
+  s.innerHTML = view.sheet === 'filter' ? sFilter() : view.sheet === 'pickrec' ? sPickRec() : sDetail();
+  s.hidden = false;
+  if (opening){ const c = s.querySelector('.ph .iconbtn'); if (c) c.focus({preventScroll:true}); }
+}
+function sChip(a, f, v, label, on){
+  return `<button class="chip${on ? ' on' : ''}" data-a="${a}" data-f="${f}" data-v="${esc(v)}" aria-pressed="${on}">${esc(label)}</button>`;
+}
+function sFilter(){
+  const fd = view.fdraft;
+  const sec = (title, inner, cls = '') => `<section class="grp"><h3>${title}</h3><div class="chips ${cls}">${inner}</div></section>`;
+  const opts = f => sChip('fpick', f, '', 'すべて', !fd[f]) + optList(f).filter(o => !o.hidden || o.id === fd[f]).map(o => sChip('fpick', f, o.id, o.label, fd[f] === o.id)).join('');
+  let months = sChip('fpick', 'month', '', 'すべての月', !fd.month);
+  let mgrid = '';
+  for (let m = 1; m <= 12; m++) mgrid += sChip('fpick', 'month', m, m + '月', fd.month === m);
+  const ppl = peopleCols(fd).map(p => p.id);
+  const people = optList('photographer').filter(o => !o.hidden || ppl.includes(o.id)).map(o => sChip('fpeople', 'people', o.id, o.label, ppl.includes(o.id))).join('');
+  const pids = new Set(ppl);
+  const count = matchRecords(fd).filter(([, r]) => pids.has(r.photographer)).length;
+  return `<button class="back" data-a="close-sheet" aria-label="閉じる"></button>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="sht"><div class="ph"><h2 id="sht">絞り込み</h2><button class="iconbtn" data-a="close-sheet" aria-label="閉じる"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="pb">${sec('シーン', opts('scene'))}${sec('スタジアム', opts('stadium'))}
+  <section class="grp"><h3>月</h3><div class="chips" style="margin-bottom:8px">${months}</div><div class="chips months">${mgrid}</div></section>
+  ${sec('時間帯', opts('timeslot'))}${sec('表示する人', people)}</div>
+  <div class="pf"><button class="btn" data-a="fclear">クリア</button><button class="btn primary" data-a="fapply">この条件で見る（${count}件）</button></div></div>`;
+}
+function pickListHTML(){
+  const q = (view.pq.q || '').trim().toLowerCase();
+  const rows = Object.entries(data.records)
+    .filter(([, r]) => !view.pq.person || r.photographer === view.pq.person)
+    .map(([k, r]) => {
+      const l1 = labelOf('photographer', r.photographer) + '・' + labelOf('scene', r.scene);
+      const l2 = [labelOf('stadium', r.stadium), r.month + '月', labelOf('timeslot', r.timeslot)].join('・');
+      const l3 = [labelOf('ss', r.ss), labelOf('f', r.f), r.iso ? 'ISO' + labelOf('iso', r.iso) : ''].filter(Boolean).join('  ');
+      return {k, r, l1, l2, l3, text:(l1 + ' ' + l2 + ' ' + l3).toLowerCase()};
+    })
+    .filter(x => !q || q.split(/\s+/).every(w => x.text.includes(w)))
+    .sort((a, b) => (b.r.updatedAt || 0) - (a.r.updatedAt || 0));
+  if (!rows.length) return '<div class="empty" style="padding:24px">該当する設定はありません。</div>';
+  return '<div class="list">' + rows.map(x => `<button class="recrow" data-a="pick-rec" data-k="${esc(x.k)}"><span><span class="r1">${esc(x.l1)}</span><br><span class="r2">${esc(x.l2)}</span></span><span class="r3">${esc(x.l3) || '<span class="muted">カメラ設定なし</span>'}</span></button>`).join('') + '</div>';
+}
+function sPickRec(){
+  const used = new Set(Object.values(data.records).map(r => r.photographer));
+  const people = sChip('pq-person', 'p', '', 'すべて', !view.pq.person) +
+    optList('photographer').filter(o => used.has(o.id)).map(o => sChip('pq-person', 'p', o.id, o.label, view.pq.person === o.id)).join('');
+  return `<button class="back" data-a="close-sheet" aria-label="閉じる"></button>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="sht"><div class="ph"><h2 id="sht">コピーする設定を選ぶ</h2><button class="iconbtn" data-a="close-sheet" aria-label="閉じる"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="pb"><div class="chips" style="margin-bottom:10px">${people}</div>
+  <input id="pickQ" class="searchbox" type="text" placeholder="シーンやスタジアムで探す" aria-label="設定を探す" value="${esc(view.pq.q)}" enterkeyhint="search">
+  <div id="pickList">${pickListHTML()}</div></div></div>`;
+}
+function sDetail(){
+  const k = view.detailKey, r = data.records[k];
+  if (!r) return '';
+  const rows = [...COND, ...CAM].map(f => `<div><span>${FIELDS[f]}</span><span>${esc(labelOf(f, r[f]) || '―')}</span></div>`).join('');
+  const upd = r.updatedAt ? new Date(r.updatedAt).toLocaleDateString('ja-JP') : '';
+  return `<button class="back" data-a="close-sheet" aria-label="閉じる"></button>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="sht"><div class="ph"><h2 id="sht">登録済みの設定</h2><button class="iconbtn" data-a="close-sheet" aria-label="閉じる"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="pb"><div class="kv">${rows}</div>${upd ? `<p class="note" style="margin-top:8px">最終更新：${upd}</p>` : ''}</div>
+  <div class="pf col"><button class="btn primary" data-a="copy">この設定をもとに登録</button><button class="btn" data-a="edit">編集する</button><button class="btn ghost-danger" data-a="del">削除する</button></div></div>`;
+}
+
+/* ---------- dialogs ---------- */
+function dialog({title, body = '', ok = 'OK', cancel = 'やめる', danger = false}){
+  return new Promise(res => {
+    const prev = document.activeElement;
+    const m = $('#modal');
+    m.innerHTML = `<div class="mbox" role="alertdialog" aria-modal="true" aria-labelledby="mt"><h2 id="mt">${esc(title)}</h2><div class="mbody">${body}</div>
+      <div class="mbtns">${cancel ? `<button class="btn" data-m="0">${esc(cancel)}</button>` : ''}<button class="btn ${danger ? 'danger' : 'primary'}" data-m="1">${esc(ok)}</button></div></div>`;
+    m.hidden = false;
+    m.onclick = e => {
+      const b = e.target.closest('[data-m]');
+      if (!b) return;
+      m.hidden = true; m.innerHTML = ''; m.onclick = null;
+      if (prev && prev.isConnected && prev.focus) prev.focus({preventScroll:true});
+      res(b.dataset.m === '1');
+    };
+    const btn = m.querySelector('[data-m="1"]'); if (btn) btn.focus();
+  });
+}
+let toastTimer = null;
+function toast(msg){
+  const t = $('#toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 1800);
+}
+
+/* ---------- actions ---------- */
+function compareTable(oldR, newR){
+  let rows = '';
+  for (const f of CAM){
+    const a = labelOf(f, oldR[f]) || '―', b = labelOf(f, newR[f]) || '―';
+    rows += `<tr><th>${SHORT[f] || FIELDS[f]}</th><td>${esc(a)}</td><td class="${a !== b ? 'chg' : ''}">${esc(b)}</td></tr>`;
+  }
+  return `<table class="mini-t"><thead><tr><th></th><th>今の設定</th><th>新しい設定</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+async function doSave(){
+  const d = view.draft;
+  const miss = REQ.filter(f => d[f] == null || d[f] === '');
+  if (miss.length){
+    await dialog({title:'まだ選んでいない項目があります', body:esc(miss.map(f => FIELDS[f]).join('、')) + 'を選んでください。', cancel:null});
+    return;
+  }
+  const key = recKey(d);
+  const ex = data.records[key];
+  if (ex && key !== view.editingKey){
+    const combo = [labelOf('photographer', d.photographer), labelOf('scene', d.scene), labelOf('stadium', d.stadium), d.month + '月', labelOf('timeslot', d.timeslot)].join('・');
+    const ok = await dialog({title:'上書きしますか？', body:`「${esc(combo)}」にはすでに設定があります。${compareTable(ex, d)}`, ok:'上書きする', danger:true});
+    if (!ok) return;
+  }
+  const rec = {};
+  for (const f of [...COND, ...CAM]) rec[f] = d[f] ?? null;
+  rec.updatedAt = Date.now();
+  const oldKey = view.editingKey;
+  if (!commit(() => { if (oldKey && oldKey !== key) delete data.records[oldKey]; data.records[key] = rec; })) return;
+  ui.last = cleanDraft(rec); saveUI();
+  view.editingKey = null; view.copyFrom = false;
+  render();
+  toast('保存しました');
+}
+function addOption(f, label){
+  label = label.trim();
+  if (!label) return null;
+  const same = optList(f).find(o => o.label === label);
+  if (same){
+    if (same.hidden && !commit(() => { same.hidden = false; })) return null;
+    return same.id;
+  }
+  let id = null;
+  if (!commit(() => { id = 'o' + (data.nextId++); data.options[f].push({id, label, hidden:false}); })) return null;
+  return id;
+}
+async function handle(a, ds){
+  switch (a){
+    case 'tab':
+      view.tab = ds.t; view.sheet = null; view.adding = null; view.renaming = null;
+      if (ds.t !== 'options') view.optField = null;
+      render(); $('#main').scrollTop = 0; break;
+    case 'pick': {
+      const v = ds.f === 'month' ? Number(ds.v) : ds.v;
+      view.draft[ds.f] = view.draft[ds.f] === v ? null : v;
+      render(); break;
+    }
+    case 'add-start': view.adding = ds.f; render(); { const i = $('#addInput'); if (i) i.focus(); } break;
+    case 'add-cancel': view.adding = null; render(); break;
+    case 'add-confirm': {
+      const i = $('#addInput'); if (!i) break;
+      const id = addOption(ds.f, i.value);
+      if (id){ view.draft[ds.f] = id; view.adding = null; render(); }
+      break;
+    }
+    case 'save': await doSave(); break;
+    case 'cancel-edit':
+      view.editingKey = null; view.copyFrom = false; view.draft = cleanDraft(ui.last); render(); break;
+    case 'open-filter': view.fdraft = clone(ui.filter); view.sheet = 'filter'; renderSheet(); break;
+    case 'fpick': {
+      const v = ds.v === '' ? null : (ds.f === 'month' ? Number(ds.v) : ds.v);
+      view.fdraft[ds.f] = v; renderSheetKeepScroll(); break;
+    }
+    case 'fpeople': {
+      const cur = peopleCols(view.fdraft).map(p => p.id);
+      const next = cur.includes(ds.v) ? cur.filter(x => x !== ds.v) : [...cur, ds.v];
+      view.fdraft.people = optList('photographer').map(o => o.id).filter(id => next.includes(id));
+      renderSheetKeepScroll(); break;
+    }
+    case 'fclear': view.fdraft = {scene:null, stadium:null, month:null, timeslot:null, people:null}; renderSheetKeepScroll(); break;
+    case 'fapply': ui.filter = view.fdraft; saveUI(); view.sheet = null; render(); break;
+    case 'open': view.detailKey = ds.k; view.sheet = 'detail'; renderSheet(); break;
+    case 'open-pickrec': view.pq = {person:null, q:''}; view.sheet = 'pickrec'; renderSheet(); break;
+    case 'pq-person': view.pq.person = ds.v || null; renderSheetKeepScroll(); break;
+    case 'pick-rec': {
+      const r = data.records[ds.k]; if (!r) break;
+      view.draft = cleanDraft(r); view.editingKey = null; view.copyFrom = true;
+      view.sheet = null; view.tab = 'register'; render(); $('#main').scrollTop = 0;
+      toast('コピーしました');
+      break;
+    }
+    case 'close-sheet': view.sheet = null; renderSheet(); break;
+    case 'edit': case 'copy': {
+      const r = data.records[view.detailKey]; if (!r) break;
+      view.draft = cleanDraft(r);
+      if (a === 'edit'){ view.editingKey = view.detailKey; view.copyFrom = false; }
+      else { view.editingKey = null; view.copyFrom = true; }
+      view.sheet = null; view.tab = 'register'; render(); $('#main').scrollTop = 0; break;
+    }
+    case 'del': {
+      const k = view.detailKey;
+      const ok = await dialog({title:'この設定を削除しますか？', body:'削除すると元に戻せません。', ok:'削除する', danger:true});
+      if (!ok) break;
+      if (commit(() => { delete data.records[k]; })){ view.sheet = null; render(); toast('削除しました'); }
+      break;
+    }
+    case 'opt-open': view.optField = ds.f; view.renaming = null; render(); $('#main').scrollTop = 0; break;
+    case 'opt-back': view.optField = null; view.renaming = null; render(); break;
+    case 'opt-add': {
+      const i = $('#optAddInput'); if (!i) break;
+      const label = i.value.trim(); if (!label) break;
+      if (optList(ds.f).some(o => o.label === label && !o.hidden)){ dialog({title:'同じ名前があります', body:esc(label) + ' はすでに一覧にあります。', cancel:null}); break; }
+      if (addOption(ds.f, label)){ render(); toast('追加しました'); const n = $('#optAddInput'); if (n) n.focus(); }
+      break;
+    }
+    case 'opt-move': {
+      const f = view.optField, arr = data.options[f], d = Number(ds.d);
+      const vis = arr.filter(o => !o.hidden);
+      const vi = vis.findIndex(o => o.id === ds.id), other = vis[vi + d];
+      if (!other) break;
+      commit(() => {
+        const i1 = arr.findIndex(o => o.id === ds.id), i2 = arr.findIndex(o => o.id === other.id);
+        [arr[i1], arr[i2]] = [arr[i2], arr[i1]];
+      });
+      render(); break;
+    }
+    case 'ren-start': view.renaming = ds.id; render(); { const i = $('#renInput'); if (i){ i.focus(); i.select(); } } break;
+    case 'ren-cancel': view.renaming = null; render(); break;
+    case 'ren-save': {
+      const f = view.optField, o = findOpt(f, ds.id), i = $('#renInput');
+      if (!o || !i) break;
+      const label = i.value.trim();
+      if (!label || label === o.label){ view.renaming = null; render(); break; }
+      if (optList(f).some(x => x.label === label && x.id !== o.id)){ dialog({title:'同じ名前があります', body:esc(label) + ' はすでにあります。別の名前にしてください。', cancel:null}); break; }
+      const n = usage(f, o.id);
+      if (n){
+        const ok = await dialog({title:'名前を変えますか？', body:`この選択肢を使っている記録が${n}件あります。過去の記録もすべて「${esc(label)}」と表示されるようになります。<br><br>別のものとして分けたいときは、名前を変えずに新しく追加してください。`, ok:'変更する'});
+        if (!ok) break;
+      }
+      if (commit(() => { o.label = label; })){ view.renaming = null; render(); toast('名前を変えました'); }
+      break;
+    }
+    case 'opt-del': {
+      const f = view.optField, o = findOpt(f, ds.id); if (!o) break;
+      const n = usage(f, o.id);
+      if (n){
+        const ok = await dialog({title:'一覧から外しますか？', body:`「${esc(o.label)}」は記録${n}件で使われています。選ぶときの一覧からは外れますが、保存済みの記録にはそのまま残ります。あとで戻すこともできます。`, ok:'一覧から外す'});
+        if (ok && commit(() => { o.hidden = true; })){ render(); toast('一覧から外しました'); }
+      } else {
+        const ok = await dialog({title:'削除しますか？', body:`「${esc(o.label)}」を選択肢から削除します。この選択肢を使っている記録はありません。`, ok:'削除する', danger:true});
+        if (ok && commit(() => { data.options[f] = data.options[f].filter(x => x.id !== o.id); })){
+          if (view.draft[f] === o.id) view.draft[f] = null;
+          render(); toast('削除しました');
+        }
+      }
+      break;
+    }
+    case 'opt-restore': {
+      const o = findOpt(view.optField, ds.id);
+      if (o && commit(() => { o.hidden = false; })){ render(); toast('一覧に戻しました'); }
+      break;
+    }
+    case 'export': await doExport(); break;
+    case 'copy-backup':
+      try {
+        await navigator.clipboard.writeText(JSON.stringify({app:APP_TAG, version:1, exportedAt:new Date().toISOString(), data}));
+        toast('コピーしました');
+      } catch(e){ dialog({title:'コピーできませんでした', body:'この環境ではクリップボードに書き込めないようです。', cancel:null}); }
+      break;
+    case 'import': $('#fileIn').value = ''; $('#fileIn').click(); break;
+  }
+}
+function renderSheetKeepScroll(){
+  const pb = document.querySelector('#sheet .pb');
+  const y = pb ? pb.scrollTop : 0;
+  renderSheet();
+  const n = document.querySelector('#sheet .pb'); if (n) n.scrollTop = y;
+}
+
+/* ---------- backup ---------- */
+function ymd(){ const d = new Date(); return d.getFullYear() + String(d.getMonth() + 1).padStart(2,'0') + String(d.getDate()).padStart(2,'0'); }
+async function doExport(){
+  const text = JSON.stringify({app:APP_TAG, version:1, exportedAt:new Date().toISOString(), data}, null, 2);
+  const name = `shoot-settings-${ymd()}.json`;
+  let file = null;
+  try { file = new File([text], name, {type:'application/json'}); } catch(e){}
+  try {
+    if (file && navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file], title:name}); return; }
+  } catch(e){ if (e && e.name === 'AbortError') return; }
+  try {
+    const url = URL.createObjectURL(file || new Blob([text], {type:'application/json'}));
+    const a = document.createElement('a'); a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    toast('書き出しました');
+  } catch(e){
+    dialog({title:'書き出せませんでした', body:'この環境ではファイルを書き出せないようです。', cancel:null});
+  }
+}
+/* Checks a backup's contents before it may replace the current data.
+   Repairs only what is safe to repair (hidden flag, nextId); anything else is reported. */
+function checkImport(d){
+  const p = [];
+  const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
+  if (!isObj(d.options)) return ['選択肢のデータの形が正しくありません'];
+  if (!isObj(d.records)) return ['記録のデータの形が正しくありません'];
+  const ids = new Set(), byField = {};
+  let maxN = 0;
+  for (const f of OPT_FIELDS){
+    const arr = d.options[f];
+    if (arr === undefined){ d.options[f] = []; byField[f] = new Set(); continue; }
+    if (!Array.isArray(arr)){ p.push(`${FIELDS[f]}の選択肢が一覧の形になっていません`); continue; }
+    byField[f] = new Set();
+    arr.forEach((o, i) => {
+      if (!isObj(o) || typeof o.id !== 'string' || !o.id || typeof o.label !== 'string' || !o.label.trim()){
+        p.push(`${FIELDS[f]}の${i + 1}番目の選択肢の形が正しくありません`); return;
+      }
+      if (ids.has(o.id)) p.push(`選択肢の番号「${o.id}」が重複しています`);
+      ids.add(o.id); byField[f].add(o.id);
+      o.hidden = !!o.hidden;
+      const m = /^o(\d+)$/.exec(o.id); if (m) maxN = Math.max(maxN, Number(m[1]));
+    });
+  }
+  if (p.length) return p;
+  if (!Number.isInteger(d.nextId) || d.nextId <= maxN) d.nextId = maxN + 1;
+  let n = 0;
+  for (const [k, r] of Object.entries(d.records)){
+    n++;
+    const name = `${n}件目の記録`;
+    if (!isObj(r)){ p.push(`${name}の形が正しくありません`); continue; }
+    for (const f of ['photographer','scene','stadium','timeslot']){
+      if (!byField[f].has(r[f])) p.push(`${name}の${FIELDS[f]}が、選択肢にありません`);
+    }
+    if (!Number.isInteger(r.month) || r.month < 1 || r.month > 12) p.push(`${name}の月が正しくありません`);
+    for (const f of ['category', ...CAM]){
+      if (r[f] == null) { r[f] = null; continue; }
+      if (!byField[f].has(r[f])) p.push(`${name}の${FIELDS[f]}が、選択肢にありません`);
+    }
+    if (r.updatedAt != null && !Number.isFinite(r.updatedAt)) r.updatedAt = null;
+    if (recKey(r) !== k) p.push(`${name}の見出しと中身の組み合わせが一致しません`);
+  }
+  return p;
+}
+$('#fileIn').addEventListener('change', async e => {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  let obj;
+  try { obj = JSON.parse(await file.text()); } catch(err){ dialog({title:'読み込めませんでした', body:'ファイルの形式が正しくないようです。', cancel:null}); return; }
+  if (!obj || obj.app !== APP_TAG || !validData(obj.data)){ dialog({title:'読み込めませんでした', body:'このアプリのバックアップファイルではないようです。', cancel:null}); return; }
+  const problems = checkImport(obj.data);
+  if (problems.length){
+    const list = problems.slice(0, 5).map(p => '・' + esc(p)).join('<br>') + (problems.length > 5 ? `<br>ほか${problems.length - 5}件` : '');
+    dialog({title:'読み込みを中止しました', body:`ファイルの中身に問題があるため、今のデータはそのままにしています。<br><br>${list}`, cancel:null});
+    return;
+  }
+  const n0 = Object.keys(data.records).length, n1 = Object.keys(obj.data.records).length;
+  const ok = await dialog({title:'データを置き換えますか？', body:`今のデータ（記録${n0}件）を、ファイルの内容（記録${n1}件）に置き換えます。元に戻せないので、必要なら先に今のデータを書き出しておいてください。`, ok:'置き換える', danger:true});
+  if (!ok) return;
+  const backup = data;
+  data = obj.data;
+  for (const f of OPT_FIELDS) if (!Array.isArray(data.options[f])) data.options[f] = [];
+  if (!persist()){
+    data = backup; persist();
+    dialog({title:'読み込めませんでした', body:'保存に失敗したため、元のデータのままにしています。', cancel:null});
+    return;
+  }
+  loadProblem = false;
+  ui.filter = {scene:null, stadium:null, month:null, timeslot:null, people:null};
+  ui.last = cleanDraft(ui.last); saveUI();
+  view.draft = cleanDraft(ui.last); view.editingKey = null; view.copyFrom = false; view.optField = null; view.renaming = null;
+  render(); toast('読み込みました');
+});
+
+/* ---------- events ---------- */
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-a]');
+  if (!b || b.disabled) return;
+  handle(b.dataset.a, b.dataset);
+});
+document.addEventListener('input', e => {
+  if (e.target && e.target.id === 'pickQ'){
+    view.pq.q = e.target.value;
+    const l = $('#pickList'); if (l) l.innerHTML = pickListHTML();
+  }
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape'){
+    const m = $('#modal');
+    if (!m.hidden){ const b = m.querySelector('[data-m="0"]') || m.querySelector('[data-m="1"]'); if (b) b.click(); return; }
+    if (view.sheet){ view.sheet = null; renderSheet(); }
+    return;
+  }
+  if (e.key !== 'Enter' || e.isComposing) return;
+  const id = e.target && e.target.id;
+  const map = {addInput:'[data-a="add-confirm"]', renInput:'[data-a="ren-save"]', optAddInput:'[data-a="opt-add"]'};
+  if (map[id]){ e.preventDefault(); const b = document.querySelector(map[id]); if (b) b.click(); }
+});
+render();
+</script>
+</body>
+</html>
