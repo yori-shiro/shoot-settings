@@ -96,6 +96,17 @@ table.ct{border-collapse:separate;border-spacing:0;min-width:100%;font-size:13px
 .panel .pb{overflow:auto;padding:14px 16px;flex:1;min-height:0}
 .panel .pf{display:grid;grid-template-columns:1fr 2fr;gap:10px;padding:12px 16px calc(14px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line)}
 .panel .pf.col{grid-template-columns:1fr}
+.helpbtn{font-size:18px;font-weight:700;color:var(--accent-d)}
+.panel.tall{height:92dvh}
+details.hp{background:var(--card);border:1px solid var(--line);border-radius:14px;margin-bottom:10px;overflow:hidden}
+details.hp summary{list-style:none;cursor:pointer;padding:14px 44px 14px 16px;font-size:15px;font-weight:700;position:relative;min-height:48px}
+details.hp summary::-webkit-details-marker{display:none}
+details.hp summary::after{content:"";position:absolute;right:18px;top:50%;width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:translateY(-70%) rotate(45deg)}
+details.hp[open] summary::after{transform:translateY(-30%) rotate(-135deg)}
+.hpb{padding:0 16px 14px;font-size:14px;line-height:1.75}
+.hpb p{margin:0 0 8px}
+.hpb ul,.hpb ol{margin:0 0 8px;padding-left:1.3em}
+.hpb li{margin-bottom:6px}
 .iconbtn{width:44px;height:44px;border:0;border-radius:22px;background:var(--soft);display:flex;align-items:center;justify-content:center;cursor:pointer}
 .kv{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
 .kv div{display:flex;justify-content:space-between;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line2);font-size:14px}
@@ -150,7 +161,7 @@ button.row{cursor:pointer}
 const KEY = 'shoot-settings:v1';
 const UIKEY = 'shoot-settings:ui:v1';
 const APP_TAG = 'shoot-settings';
-const APP_VERSION = '0.1.3';
+const APP_VERSION = '0.2.0';
 
 const FIELDS = {photographer:'フォトグラファー', scene:'シーン', stadium:'スタジアム', month:'月', timeslot:'時間帯', category:'カテゴリー',
   body:'ボディ', lens:'レンズ', ss:'シャッタースピード', f:'F値', iso:'ISO', metering:'測光モード', wb:'ホワイトバランス'};
@@ -257,6 +268,7 @@ const view = {tab:'register', draft:cleanDraft(ui.last), editingKey:null, copyFr
 const TITLES = {register:'設定を登録', compare:'設定を比べる', options:'選択肢の編集'};
 function render(){
   $('#title').textContent = view.tab === 'register' && view.editingKey ? '設定を編集' : TITLES[view.tab];
+  if (!$('#headAct').firstChild) $('#headAct').innerHTML = '<button class="iconbtn helpbtn" data-a="open-help" aria-label="使い方を開く">?</button>';
   document.querySelectorAll('nav.tabs button').forEach(b => { if (b.dataset.t === view.tab) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });
   const main = $('#main');
   main.className = view.tab;
@@ -422,7 +434,7 @@ function renderSheet(){
   }
   const opening = s.hidden;
   if (opening) sheetOpener = document.activeElement;
-  s.innerHTML = view.sheet === 'filter' ? sFilter() : view.sheet === 'pickrec' ? sPickRec() : sDetail();
+  s.innerHTML = view.sheet === 'filter' ? sFilter() : view.sheet === 'pickrec' ? sPickRec() : view.sheet === 'help' ? sHelp() : sDetail();
   s.hidden = false;
   if (opening){ const c = s.querySelector('.ph .iconbtn'); if (c) c.focus({preventScroll:true}); }
 }
@@ -471,6 +483,52 @@ function sPickRec(){
   <div class="pb"><div class="chips" style="margin-bottom:10px">${people}</div>
   <input id="pickQ" class="searchbox" type="text" placeholder="シーンやスタジアムで探す" aria-label="設定を探す" value="${esc(view.pq.q)}" enterkeyhint="search">
   <div id="pickList">${pickListHTML()}</div></div></div>`;
+}
+/* In-app guide. Each topic is a <details>; the one matching the current tab opens first. */
+const HELP = [
+  {id:'start', title:'はじめに', body:`
+    <p><b>フォトグラファーの名前は変えられます。</b>最初は「本人」「先輩」「師匠」になっていますが、実際の名前や、自分がわかりやすい呼び名に変えて使ってください。</p>
+    <ol><li>選択肢タブ › フォトグラファー を開く</li><li>変えたい名前の「名前」ボタンをタップ</li><li>新しい名前を入れて「保存」</li></ol>
+    <p>比べたい人が増えたら、同じ画面の一番下から追加できます。</p>
+    <ul><li>スタジアムは最初は空です。登録タブの「＋追加」から足してください</li>
+    <li>データはこのiPhoneの中だけに保存されます。ときどきバックアップを書き出しておいてください（「バックアップ」を参照）</li></ul>`},
+  {id:'register', title:'設定を登録する', body:`
+    <ul><li>登録タブで、項目ごとにタップして選び、「保存する」を押します</li>
+    <li>「必須」の5項目（フォトグラファー・シーン・スタジアム・月・時間帯）は必ず選びます。カメラ設定は空欄でも保存できます</li>
+    <li>選んだ項目をもう一度タップすると、選択を外せます</li>
+    <li>候補にない値は、各項目の「＋追加」からその場で足せます</li>
+    <li>次に登録するときは、前回選んだ値が最初から入っています</li></ul>
+    <p>1件の設定は「フォトグラファー・シーン・スタジアム・月・時間帯」の組み合わせで決まります。同じ組み合わせで保存すると、今の値と新しい値を見比べてから上書きできます。カテゴリーはこの組み合わせに含まれません。</p>`},
+  {id:'copy', title:'コピーして登録する', body:`
+    <p>似た設定をもとに、変えるところだけ選び直して登録できます。入口は2つあります。</p>
+    <ul><li>登録タブの一番上「登録済みの設定をコピーして始める」から選ぶ。人で絞り込んだり、シーンやスタジアムの名前で探したりできます</li>
+    <li>比較タブの「詳細・コピー」から「この設定をもとに登録」</li></ul>
+    <p>組み合わせを変えずに保存すると、元の設定の上書きになります。その場合は確認が出ます。</p>`},
+  {id:'compare', title:'設定を比べる', body:`
+    <ul><li>上の「シーン」「スタジアム」「時期」をタップすると、絞り込みが開きます。表示する人もここで選べます</li>
+    <li>表は列が人、行がカメラ設定です。条件の組み合わせごとに区切って並びます</li>
+    <li>「―」は、その条件の記録がない人です</li>
+    <li>人数が多いときは、表を横にスクロールできます。名前の行と項目名は固定されたままです</li>
+    <li>「詳細・コピー」（または値をタップ）で詳細を開くと、編集・コピー・削除ができます</li></ul>`},
+  {id:'options', title:'選択肢を編集する', body:`
+    <p>選択肢タブで項目を選ぶと、候補の一覧が開きます。</p>
+    <ul><li><b>追加</b>：一番下の入力欄から</li>
+    <li><b>並べ替え</b>：↑ ↓ ボタンで</li>
+    <li><b>名前</b>：名前を変えると、その選択肢を使っている過去の記録も、すべて新しい名前で表示されます。表記の修正向きです。別のものとして分けたいときは、名前を変えずに新しく追加してください</li>
+    <li><b>削除</b>：記録で使っていない選択肢は削除されます。記録で使っている選択肢は一覧から外れるだけで、記録には残ります。「一覧から外した選択肢」からいつでも戻せます</li></ul>`},
+  {id:'backup', title:'バックアップ', body:`
+    <p>データはこのiPhoneの中だけにあり、ほかの端末とは同期しません。機種変更のときや、万一データが消えたときに戻せるのはバックアップだけです。</p>
+    <ul><li><b>書き出す</b>：選択肢タブ › データ ›「バックアップを書き出す」から「"ファイル"に保存」を選びます</li>
+    <li><b>戻す</b>：「バックアップから読み込む」でファイルを選びます。今のデータはファイルの内容に置き換わります</li>
+    <li>中身に問題があるファイルは読み込みを中止し、今のデータはそのまま残ります</li>
+    <li>「バックアップをコピー（テキスト）」は、ファイルを保存できないときの予備です</li></ul>`}
+];
+function sHelp(){
+  const first = Object.keys(data.records).length === 0 ? 'start' : ({register:'register', compare:'compare', options:'options'}[view.tab] || 'start');
+  const items = HELP.map(h => `<details class="hp"${h.id === first ? ' open' : ''}><summary>${h.title}</summary><div class="hpb">${h.body}</div></details>`).join('');
+  return `<button class="back" data-a="close-sheet" aria-label="閉じる"></button>
+  <div class="panel tall" role="dialog" aria-modal="true" aria-labelledby="sht"><div class="ph"><h2 id="sht">使い方</h2><button class="iconbtn" data-a="close-sheet" aria-label="閉じる"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="pb">${items}<p class="note" style="margin-top:14px">バージョン ${APP_VERSION}</p></div></div>`;
 }
 function sDetail(){
   const k = view.detailKey, r = data.records[k];
@@ -589,6 +647,7 @@ async function handle(a, ds){
     case 'fclear': view.fdraft = {scene:null, stadium:null, month:null, timeslot:null, people:null}; renderSheetKeepScroll(); break;
     case 'fapply': ui.filter = view.fdraft; saveUI(); view.sheet = null; render(); break;
     case 'open': view.detailKey = ds.k; view.sheet = 'detail'; renderSheet(); break;
+    case 'open-help': view.sheet = 'help'; renderSheet(); break;
     case 'open-pickrec': view.pq = {person:null, q:''}; view.sheet = 'pickrec'; renderSheet(); break;
     case 'pq-person': view.pq.person = ds.v || null; renderSheetKeepScroll(); break;
     case 'pick-rec': {
