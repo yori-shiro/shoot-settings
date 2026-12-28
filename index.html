@@ -30,6 +30,14 @@ nav.tabs button[aria-current="page"]{color:var(--accent);font-weight:700}
 .sec-h{margin:18px 4px 8px;font-size:13px;font-weight:700;color:var(--muted);letter-spacing:.04em}
 .grp{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 12px 14px;margin-bottom:10px}
 .grp h3{margin:0 0 10px;font-size:14px;font-weight:700;display:flex;align-items:center;gap:8px}
+.grp h3.ck{margin:-8px 0 2px -8px}
+.ckbtn{display:inline-flex;align-items:center;gap:9px;min-height:44px;padding:0 8px;border:0;background:none;font-size:14px;font-weight:700;text-align:left;cursor:pointer}
+.ckbox{flex:none;width:22px;height:22px;border-radius:7px;border:1.5px solid var(--accent);background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center}
+.ckbtn[aria-checked="false"] .ckbox{background:#fff;border-color:#A9A69B;color:transparent}
+.grp.off{background:transparent;border-style:dashed;border-color:var(--chip);padding-top:8px;padding-bottom:0}
+.grp.off .ckbtn{color:var(--muted);font-weight:400}
+.offnote{font-size:12px;font-weight:400;color:var(--muted)}
+.blankbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 16px 8px;padding:2px 8px 2px 14px;border-radius:12px;background:#E4EAF4;color:var(--accent-d);font-size:13px}
 .req{font-size:10px;font-weight:700;color:var(--accent);border:1px solid var(--accent);border-radius:6px;padding:1px 5px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chips.months{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
@@ -180,7 +188,7 @@ const KEY = 'shoot-settings:v1';
 const UIKEY = 'shoot-settings:ui:v1';
 const QKEY = KEY + ':unreadable'; // copy of data that could not be read
 const APP_TAG = 'shoot-settings';
-const APP_VERSION = '0.5.0';
+const APP_VERSION = '0.6.0';
 
 const FIELDS = {photographer:'フォトグラファー', scene:'シーン', stadium:'スタジアム', month:'月', timeslot:'時間帯', category:'カテゴリー',
   body:'ボディ', lens:'レンズ', ss:'シャッタースピード', f:'F値', iso:'ISO', metering:'測光モード', wb:'ホワイトバランス'};
@@ -189,6 +197,10 @@ const COND = ['photographer','scene','stadium','month','timeslot','category'];
 const CAM = ['body','lens','ss','f','iso','metering','wb'];
 const ALL_FIELDS = [...COND, ...CAM]; // used while loading, so it must stay above loadData()
 const REQ = ['photographer','scene','stadium','month','timeslot'];
+const FIXED = ['photographer','scene','stadium']; // always used: without these a record cannot be compared
+/* Items unchecked for one record. Stored as record.off only when there are any; their values are null. */
+const cleanOff = v => Array.isArray(v) ? ALL_FIELDS.filter(f => v.includes(f) && !FIXED.includes(f)) : [];
+const isOff = (r, f) => !!r && Array.isArray(r.off) && r.off.includes(f);
 const OPT_FIELDS = ['photographer','scene','stadium','timeslot','category','body','lens','ss','f','iso','metering','wb'];
 const DEFAULTS = {
   photographer:['本人','先輩','師匠'],
@@ -321,6 +333,7 @@ function cleanDraft(d){
     if (f === 'month') out[f] = Number.isInteger(v) && v >= 1 && v <= 12 ? v : null;
     else out[f] = v && findOpt(f, v) ? v : null;
   }
+  out.off = cleanOff(d && d.off);
   return out;
 }
 
@@ -378,7 +391,11 @@ function chipGroup(f){
     }
   }
   const req = REQ.includes(f) ? '<span class="req">必須</span>' : '';
-  return `<section class="grp"><h3>${esc(fl(f))}${req}</h3><div class="chips${f === 'month' ? ' months' : ''}">${c}</div></section>`;
+  const off = isOff(view.draft, f);
+  const head = FIXED.includes(f) ? `<h3>${esc(fl(f))}${req}</h3>`
+    : `<h3 class="ck"><button class="ckbtn" role="checkbox" aria-checked="${!off}" data-a="toggle-off" data-f="${f}"><span class="ckbox" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>${esc(fl(f))}</button>${off ? '<span class="offnote">使わない</span>' : req}</h3>`;
+  if (off) return `<section class="grp off">${head}</section>`;
+  return `<section class="grp">${head}<div class="chips${f === 'month' ? ' months' : ''}">${c}</div></section>`;
 }
 
 function peopleCols(F){
@@ -389,7 +406,15 @@ function peopleCols(F){
 function matchRecords(F){
   return Object.entries(data.records).filter(([, r]) =>
     (!F.scene || r.scene === F.scene) && (!F.stadium || r.stadium === F.stadium) &&
-    (!F.month || r.month === F.month) && (!F.timeslot || r.timeslot === F.timeslot));
+    ['month','timeslot'].every(f => !F[f] || r[f] === F[f] || (F.blank && r[f] == null)));
+}
+/* Records left out only because the item being filtered on was unchecked for them. */
+function blankRecords(F, pids){
+  if (!F.month && !F.timeslot) return {n:0, names:''};
+  const base = new Set(matchRecords({...F, blank:false}).map(x => x[0]));
+  const extra = matchRecords({...F, blank:true}).filter(([k, r]) => !base.has(k) && pids.has(r.photographer));
+  const names = condOrder().filter(f => ['month','timeslot'].includes(f) && F[f] && extra.some(([, r]) => r[f] == null)).map(f => fl(f)).join('・');
+  return {n:extra.length, names};
 }
 function timeLabel(F){
   const m = F.month ? F.month + '月' : '';
@@ -413,6 +438,8 @@ function vCompare(){
   if (!people.length) return h + `<div class="empty">表示する${esc(fl('photographer'))}が選ばれていません。<br>「条件を変える」から選んでください。</div>`;
   const pids = new Set(people.map(p => p.id));
   const recs = matchRecords(F).filter(([, r]) => pids.has(r.photographer));
+  const bl = blankRecords(F, pids);
+  if (bl.n) h += `<div class="blankbar"><span>${esc(bl.names)}なしの記録が${bl.n}件あります</span><button class="link" data-a="toggle-blank">${F.blank ? '隠す' : '表示する'}</button></div>`;
   if (!recs.length){
     const none = Object.keys(data.records).length === 0;
     return h + `<div class="empty">${none ? 'まだ記録がありません。<br>「登録」から設定を追加してください。' : 'この条件に合う記録はありません。'}</div>`;
@@ -425,19 +452,21 @@ function vCompare(){
   }
   const list = [...groups.values()].sort((a, b) =>
     idx('scene', a.scene) - idx('scene', b.scene) || idx('stadium', a.stadium) - idx('stadium', b.stadium) ||
-    a.month - b.month || idx('timeslot', a.timeslot) - idx('timeslot', b.timeslot));
+    (a.month || 13) - (b.month || 13) || idx('timeslot', a.timeslot) - idx('timeslot', b.timeslot));
   let t = `<table class="ct"><thead><tr><th class="corner" scope="col">項目</th>${people.map(p => `<th scope="col">${esc(p.label)}</th>`).join('')}</tr></thead><tbody>`;
   for (const g of list){
     const head = condOrder().filter(f => f in g && !(f === 'scene' && F.scene)).map(f => labelOf(f, g[f])).filter(Boolean).join('・');
     t += `<tr class="gh"><th colspan="${people.length + 1}" scope="colgroup"><span>${esc(head)}</span></th></tr>`;
+    const recsHere = people.map(p => data.records[g.byP[p.id]]).filter(Boolean);
     camOrder().forEach(f => {
+      if (recsHere.every(r => isOff(r, f))) return;
       t += `<tr><th class="rl" scope="row">${esc(fs(f))}</th>`;
       for (const p of people){
         const k = g.byP[p.id];
         if (!k){ t += '<td class="none">―</td>'; continue; }
         const v = labelOf(f, data.records[k][f]);
         const bold = ['ss','f','iso'].includes(f) ? ' b' : '';
-        t += `<td><button class="cell${bold}" data-a="open" data-k="${esc(k)}">${v ? esc(v) : '<span class="muted">未入力</span>'}</button></td>`;
+        t += `<td><button class="cell${bold}" data-a="open" data-k="${esc(k)}">${v ? esc(v) : `<span class="muted">${isOff(data.records[k], f) ? '―' : '未入力'}</span>`}</button></td>`;
       }
       t += '</tr>';
     });
@@ -449,7 +478,7 @@ function vCompare(){
     t += '</tr>';
   }
   t += '</tbody></table>';
-  return h + `<div class="cmp">${t}<p class="hint">「―」はその条件の記録がない人。「詳細・コピー」から、その設定の編集やコピーができます（値をタップしても開けます）。</p></div>`;
+  return h + `<div class="cmp">${t}<p class="hint">「―」は、その条件の記録がないか、使わない項目としてチェックを外したもの。「詳細・コピー」から、その設定の編集やコピーができます（値をタップしても開けます）。</p></div>`;
 }
 
 /* Item list (names and order) works on a draft, view.fd, like the option editor. */
@@ -699,7 +728,7 @@ function pickListHTML(){
     .filter(([, r]) => !view.pq.person || r.photographer === view.pq.person)
     .map(([k, r]) => {
       const l1 = labelOf('photographer', r.photographer) + '・' + labelOf('scene', r.scene);
-      const l2 = [labelOf('stadium', r.stadium), r.month + '月', labelOf('timeslot', r.timeslot)].join('・');
+      const l2 = [labelOf('stadium', r.stadium), labelOf('month', r.month), labelOf('timeslot', r.timeslot)].filter(Boolean).join('・');
       const l3 = [labelOf('ss', r.ss), labelOf('f', r.f), r.iso ? 'ISO' + labelOf('iso', r.iso) : ''].filter(Boolean).join('  ');
       return {k, r, l1, l2, l3, text:(l1 + ' ' + l2 + ' ' + l3).toLowerCase()};
     })
@@ -730,11 +759,12 @@ function helpTopics(){
     <li>データはこのiPhoneの中だけに保存されます。ときどきバックアップを書き出しておいてください（「バックアップ」を参照）</li></ul>`},
   {id:'register', title:'設定を登録する', body:`
     <ul><li>登録タブで、項目ごとにタップして選び、「保存する」を押します</li>
-    <li>「必須」の5項目（${P}・${SC}・${ST}・${M}・${T}）は必ず選びます。カメラ設定は空欄でも保存できます</li>
+    <li>「必須」の項目（${P}・${SC}・${ST}・${M}・${T}）は必ず選びます。カメラ設定は空欄でも保存できます</li>
+    <li><b>使わない項目は、名前の左のチェックを外せます。</b>たとえば屋内の競技なら「${T}」を外すと、選ばずに保存できます。外せないのは${P}・${SC}・${ST}の3つです。保存すると、次の登録ではすべての項目にチェックが入った状態に戻ります</li>
     <li>選んだ項目をもう一度タップすると、選択を外せます</li>
     <li>候補にない値は、各項目の「＋追加」からその場で足せます</li>
     <li>次に登録するときは、前回選んだ値が最初から入っています</li></ul>
-    <p>1件の設定は「${P}・${SC}・${ST}・${M}・${T}」の組み合わせで決まります。同じ組み合わせで保存すると、今の値と新しい値を見比べてから上書きできます。${C}はこの組み合わせに含まれません。</p>`},
+    <p>1件の設定は「${P}・${SC}・${ST}・${M}・${T}」の組み合わせで決まります。同じ組み合わせで保存すると、今の値と新しい値を見比べてから上書きできます。${C}はこの組み合わせに含まれません。チェックを外した項目は「なし」として扱います。</p>`},
   {id:'copy', title:'コピーして登録する', body:`
     <p>似た設定をもとに、変えるところだけ選び直して登録できます。入口は2つあります。</p>
     <ul><li>登録タブの一番上「登録済みの設定をコピーして始める」から選ぶ。人で絞り込んだり、${SC}や${ST}の名前で探したりできます</li>
@@ -743,7 +773,8 @@ function helpTopics(){
   {id:'compare', title:'設定を比べる', body:`
     <ul><li>上の「${SC}」「${ST}」「時期」をタップすると、絞り込みが開きます。表示する人もここで選べます</li>
     <li>表は列が人、行がカメラ設定です。条件の組み合わせごとに区切って並びます</li>
-    <li>「―」は、その条件の記録がない人です</li>
+    <li>「―」は、その条件の記録がないか、チェックを外した項目です。全員がチェックを外した項目は、行ごと表示されません</li>
+    <li>${M}や${T}で絞り込むと、その項目のチェックを外した記録は隠れます。隠れた記録があるときは件数が出るので、「表示する」で一緒に見られます</li>
     <li>人数が多いときは、表を横にスクロールできます。名前の行と項目名は固定されたままです</li>
     <li>「詳細・コピー」（または値をタップ）で詳細を開くと、編集・コピー・削除ができます</li></ul>`},
   {id:'options', title:'項目と選択肢を編集する', body:`
@@ -774,7 +805,7 @@ function sHelp(){
 function sDetail(){
   const k = view.detailKey, r = data.records[k];
   if (!r) return '';
-  const rows = [...condOrder(), ...camOrder()].map(f => `<div><span>${esc(fl(f))}</span><span>${esc(labelOf(f, r[f]) || '―')}</span></div>`).join('');
+  const rows = [...condOrder(), ...camOrder()].map(f => `<div><span>${esc(fl(f))}</span><span>${isOff(r, f) ? '<span class="muted">使わない</span>' : esc(labelOf(f, r[f]) || '―')}</span></div>`).join('');
   const upd = r.updatedAt ? new Date(r.updatedAt).toLocaleDateString('ja-JP') : '';
   return `<button class="back" data-a="close-sheet" aria-label="閉じる"></button>
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="sht"><div class="ph"><h2 id="sht">登録済みの設定</h2><button class="iconbtn" data-a="close-sheet" aria-label="閉じる"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
@@ -811,14 +842,16 @@ function toast(msg){
 function compareTable(oldR, newR){
   let rows = '';
   for (const f of camOrder()){
-    const a = labelOf(f, oldR[f]) || '―', b = labelOf(f, newR[f]) || '―';
+    const show = r => isOff(r, f) ? '使わない' : labelOf(f, r[f]) || '―';
+    const a = show(oldR), b = show(newR);
     rows += `<tr><th>${esc(fs(f))}</th><td>${esc(a)}</td><td class="${a !== b ? 'chg' : ''}">${esc(b)}</td></tr>`;
   }
   return `<table class="mini-t"><thead><tr><th></th><th>今の設定</th><th>新しい設定</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 async function doSave(){
-  const d = view.draft;
-  const miss = condOrder().filter(f => REQ.includes(f)).filter(f => d[f] == null || d[f] === '');
+  const d = {...view.draft};
+  for (const f of d.off) d[f] = null;
+  const miss = condOrder().filter(f => !isOff(d, f)).filter(f => REQ.includes(f)).filter(f => d[f] == null || d[f] === '');
   if (miss.length){
     await dialog({title:'まだ選んでいない項目があります', body:esc(miss.map(f => fl(f)).join('、')) + 'を選んでください。', cancel:null});
     return;
@@ -826,16 +859,18 @@ async function doSave(){
   const key = recKey(d);
   const ex = data.records[key];
   if (ex && key !== view.editingKey){
-    const combo = condOrder().filter(f => REQ.includes(f)).map(f => labelOf(f, d[f])).join('・');
+    const combo = condOrder().filter(f => REQ.includes(f)).map(f => labelOf(f, d[f])).filter(Boolean).join('・');
     const ok = await dialog({title:'上書きしますか？', body:`「${esc(combo)}」にはすでに設定があります。${compareTable(ex, d)}`, ok:'上書きする', danger:true});
     if (!ok) return;
   }
   const rec = {};
   for (const f of [...COND, ...CAM]) rec[f] = d[f] ?? null;
+  if (d.off.length) rec.off = [...d.off];
   rec.updatedAt = Date.now();
   const oldKey = view.editingKey;
   if (!commit(() => { if (oldKey && oldKey !== key) delete data.records[oldKey]; data.records[key] = rec; })) return;
-  ui.last = cleanDraft(rec); saveUI();
+  ui.last = cleanDraft({...rec, off:[]}); saveUI();
+  view.draft = cleanDraft(ui.last);
   view.editingKey = null; view.copyFrom = false;
   render();
   toast('保存しました');
@@ -865,6 +900,14 @@ async function handle(a, ds){
       view.draft[ds.f] = view.draft[ds.f] === v ? null : v;
       render(); break;
     }
+    case 'toggle-off': {
+      const f = ds.f; if (FIXED.includes(f)) break;
+      view.draft.off = isOff(view.draft, f) ? view.draft.off.filter(x => x !== f) : cleanOff([...view.draft.off, f]);
+      if (view.adding === f) view.adding = null;
+      const y = $('#main').scrollTop; render(); $('#main').scrollTop = y;
+      { const b = document.querySelector(`.ckbtn[data-f="${f}"]`); if (b) b.focus({preventScroll:true}); }
+      break;
+    }
     case 'add-start': view.adding = ds.f; render(); { const i = $('#addInput'); if (i) i.focus(); } break;
     case 'add-cancel': view.adding = null; render(); break;
     case 'add-confirm': {
@@ -879,8 +922,9 @@ async function handle(a, ds){
     case 'open-filter': view.fdraft = clone(ui.filter); view.sheet = 'filter'; renderSheet(); break;
     case 'fpick': {
       const v = ds.v === '' ? null : (ds.f === 'month' ? Number(ds.v) : ds.v);
-      view.fdraft[ds.f] = v; renderSheetKeepScroll(); break;
+      view.fdraft[ds.f] = v; if (['month','timeslot'].includes(ds.f)) view.fdraft.blank = false; renderSheetKeepScroll(); break;
     }
+    case 'toggle-blank': ui.filter.blank = !ui.filter.blank; saveUI(); render(); break;
     case 'fpeople': {
       const cur = peopleCols(view.fdraft).map(p => p.id);
       const next = cur.includes(ds.v) ? cur.filter(x => x !== ds.v) : [...cur, ds.v];
@@ -1065,10 +1109,13 @@ function checkImport(d){
     n++;
     const name = `${n}件目の記録`;
     if (!isObj(r)){ p.push(`${name}の形が正しくありません`); continue; }
+    const off = cleanOff(r.off);
+    if (off.length) r.off = off; else delete r.off;
+    if (off.some(f => r[f] != null)) p.push(`${name}に、使わない項目の値が残っています`);
     for (const f of ['photographer','scene','stadium','timeslot']){
-      if (!byField[f].has(r[f])) p.push(`${name}の${FIELDS[f]}が、選択肢にありません`);
+      if (!off.includes(f) && !byField[f].has(r[f])) p.push(`${name}の${FIELDS[f]}が、選択肢にありません`);
     }
-    if (!Number.isInteger(r.month) || r.month < 1 || r.month > 12) p.push(`${name}の月が正しくありません`);
+    if (!off.includes('month') && (!Number.isInteger(r.month) || r.month < 1 || r.month > 12)) p.push(`${name}の月が正しくありません`);
     for (const f of ['category', ...CAM]){
       if (r[f] == null) { r[f] = null; continue; }
       if (!byField[f].has(r[f])) p.push(`${name}の${FIELDS[f]}が、選択肢にありません`);
