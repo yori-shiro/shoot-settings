@@ -96,10 +96,19 @@ table.ct{border-collapse:separate;border-spacing:0;min-width:100%;font-size:13px
 .panel .pb{overflow:auto;padding:14px 16px;flex:1;min-height:0}
 .panel .pf{display:grid;grid-template-columns:1fr 2fr;gap:10px;padding:12px 16px calc(14px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line)}
 .panel .pf.col{grid-template-columns:1fr}
-.pend{display:inline-block;font-size:10px;font-weight:700;color:#8A5A00;background:#FFF3D6;border:1px solid #EBD29A;border-radius:6px;padding:0 5px;margin-left:2px;vertical-align:2px}
+.pend{display:inline-block;font-size:10px;font-weight:700;color:#8A5A00;background:#FFF3D6;border:1px solid #EBD29A;border-radius:6px;padding:0 5px;margin-left:2px;vertical-align:2px;white-space:nowrap}
 .odbar{position:sticky;bottom:0;margin-top:14px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-radius:14px;background:var(--card);border:1px solid var(--line);font-size:13px;color:var(--muted)}
 .odbar.dirty{background:#FFF7E0;border-color:#EAD9A6;color:#5A4300}
+.odbar.still{position:static}
 .odbtns{display:flex;gap:6px;flex:none}
+.row.frow{padding:5px 6px 5px 2px;gap:4px;position:relative;background:var(--card)}
+.frow .addrow{padding-left:10px}
+.grip{flex:none;width:40px;height:44px;border:0;background:none;color:var(--faint);display:flex;align-items:center;justify-content:center;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.fcnt{flex:none;min-width:56px;min-height:44px;border:0;background:none;padding:0 6px;font-size:13px;color:var(--accent);font-weight:700;text-align:right;white-space:nowrap}
+button.fcnt{cursor:pointer}
+span.fcnt{color:var(--muted);font-weight:400;display:flex;align-items:center;justify-content:flex-end}
+.frow.dragging{z-index:5;box-shadow:0 6px 18px rgba(0,0,0,.18);border-radius:12px;border-bottom-color:transparent}
+.flist:has(.dragging){overflow:visible}
 .mbtns.three{flex-wrap:wrap}
 .helpbtn{font-size:18px;font-weight:700;color:var(--accent-d)}
 .panel.tall{height:92dvh}
@@ -171,7 +180,7 @@ const KEY = 'shoot-settings:v1';
 const UIKEY = 'shoot-settings:ui:v1';
 const QKEY = KEY + ':unreadable'; // copy of data that could not be read
 const APP_TAG = 'shoot-settings';
-const APP_VERSION = '0.4.1';
+const APP_VERSION = '0.5.0';
 
 const FIELDS = {photographer:'フォトグラファー', scene:'シーン', stadium:'スタジアム', month:'月', timeslot:'時間帯', category:'カテゴリー',
   body:'ボディ', lens:'レンズ', ss:'シャッタースピード', f:'F値', iso:'ISO', metering:'測光モード', wb:'ホワイトバランス'};
@@ -202,7 +211,7 @@ const clone = o => JSON.parse(JSON.stringify(o));
 
 /* ---------- data ---------- */
 function makeDefault(){
-  const d = {v:1, nextId:1, options:{}, records:{}, fieldLabels:{}};
+  const d = {v:1, nextId:1, options:{}, records:{}, fieldLabels:{}, fieldOrder:cleanFieldOrder(null)};
   for (const f of OPT_FIELDS) d.options[f] = DEFAULTS[f].map(label => ({id:'o' + (d.nextId++), label, hidden:false}));
   return d;
 }
@@ -220,6 +229,7 @@ function loadData(){
     if (!validData(d)) throw new Error('bad');
     for (const f of OPT_FIELDS) if (!Array.isArray(d.options[f])) d.options[f] = [];
     d.fieldLabels = cleanFieldLabels(d.fieldLabels);
+    d.fieldOrder = cleanFieldOrder(d.fieldOrder);
     return d;
   } catch(e){
     loadProblem = true;
@@ -252,9 +262,15 @@ function setAside(){
   try {
     const q = localStorage.getItem(QKEY);
     if (!q) return null;
-    if (!loadProblem && q === localStorage.getItem(KEY)){ localStorage.removeItem(QKEY); return null; }
     let n = null;
-    try { const d = JSON.parse(q); if (validData(d)) n = Object.keys(d.records).length; } catch(e){}
+    try {
+      const d = JSON.parse(q);
+      if (validData(d)){
+        n = Object.keys(d.records).length;
+        const same = x => JSON.stringify([x.options, x.records]);
+        if (!loadProblem && same(d) === same(data)){ localStorage.removeItem(QKEY); return null; }
+      }
+    } catch(e){}
     return {text:q, count:n};
   } catch(e){ return null; }
 }
@@ -276,6 +292,16 @@ function cleanFieldLabels(v){
   }
   return out;
 }
+/* Display order of the items, kept separately for the two groups. Unknown names are dropped, missing ones added at the end. */
+function cleanFieldOrder(v){
+  const one = (base, got) => {
+    const keep = Array.isArray(got) ? got.filter((f, i) => base.includes(f) && got.indexOf(f) === i) : [];
+    return [...keep, ...base.filter(f => !keep.includes(f))];
+  };
+  return {cond:one(COND, v && v.cond), cam:one(CAM, v && v.cam)};
+}
+const condOrder = () => data.fieldOrder.cond;
+const camOrder = () => data.fieldOrder.cam;
 const fl = f => (data.fieldLabels && data.fieldLabels[f]) || FIELDS[f];
 const fs = f => (data.fieldLabels && data.fieldLabels[f]) || SHORT[f] || FIELDS[f];
 const optList = f => data.options[f] || [];
@@ -326,9 +352,9 @@ function vRegister(){
     h += `<button class="startcopy" data-a="open-pickrec"><span class="sc-ic" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></span><span class="sc-tx"><b>登録済みの設定をコピーして始める</b><small>似た設定をもとに、すぐ登録できます</small></span><span class="sc-ar" aria-hidden="true">›</span></button>`;
   }
   h += '<h2 class="sec-h">撮影条件</h2>';
-  for (const f of COND) h += chipGroup(f);
+  for (const f of condOrder()) h += chipGroup(f);
   h += '<h2 class="sec-h">カメラ設定</h2>';
-  for (const f of CAM) h += chipGroup(f);
+  for (const f of camOrder()) h += chipGroup(f);
   h += `<div class="savebar"><button class="btn primary" data-a="save">${view.editingKey ? '変更を保存' : '保存する'}</button></div></div>`;
   return h;
 }
@@ -376,7 +402,13 @@ function vCompare(){
   const F = ui.filter;
   const people = peopleCols(F);
   const pill = (k, v) => `<button class="pill" data-a="open-filter"><small>${k}</small><b>${esc(v)}</b></button>`;
-  let h = (loadProblem ? `<div style="padding:0 16px">${problemBanner()}</div>` : '') + `<div class="fbar">${pill(fl('scene'), F.scene ? labelOf('scene', F.scene) : 'すべて')}${pill(fl('stadium'), F.stadium ? labelOf('stadium', F.stadium) : 'すべて')}${pill('時期', timeLabel(F))}</div>
+  const pos = f => condOrder().indexOf(f);
+  const pills = [
+    [pos('scene'), pill(esc(fl('scene')), F.scene ? labelOf('scene', F.scene) : 'すべて')],
+    [pos('stadium'), pill(esc(fl('stadium')), F.stadium ? labelOf('stadium', F.stadium) : 'すべて')],
+    [Math.min(pos('month'), pos('timeslot')), pill('時期', timeLabel(F))]
+  ].sort((a, b) => a[0] - b[0]).map(x => x[1]).join('');
+  let h = (loadProblem ? `<div style="padding:0 16px">${problemBanner()}</div>` : '') + `<div class="fbar">${pills}</div>
     <div class="fsub"><span>${people.length}人を表示</span><button class="link" data-a="open-filter">条件を変える</button></div>`;
   if (!people.length) return h + `<div class="empty">表示する${esc(fl('photographer'))}が選ばれていません。<br>「条件を変える」から選んでください。</div>`;
   const pids = new Set(people.map(p => p.id));
@@ -396,9 +428,9 @@ function vCompare(){
     a.month - b.month || idx('timeslot', a.timeslot) - idx('timeslot', b.timeslot));
   let t = `<table class="ct"><thead><tr><th class="corner" scope="col">項目</th>${people.map(p => `<th scope="col">${esc(p.label)}</th>`).join('')}</tr></thead><tbody>`;
   for (const g of list){
-    const head = [F.scene ? null : labelOf('scene', g.scene), labelOf('stadium', g.stadium), g.month + '月', labelOf('timeslot', g.timeslot)].filter(Boolean).join('・');
+    const head = condOrder().filter(f => f in g && !(f === 'scene' && F.scene)).map(f => labelOf(f, g[f])).filter(Boolean).join('・');
     t += `<tr class="gh"><th colspan="${people.length + 1}" scope="colgroup"><span>${esc(head)}</span></th></tr>`;
-    CAM.forEach(f => {
+    camOrder().forEach(f => {
       t += `<tr><th class="rl" scope="row">${esc(fs(f))}</th>`;
       for (const p of people){
         const k = g.byP[p.id];
@@ -420,25 +452,85 @@ function vCompare(){
   return h + `<div class="cmp">${t}<p class="hint">「―」はその条件の記録がない人。「詳細・コピー」から、その設定の編集やコピーができます（値をタップしても開けます）。</p></div>`;
 }
 
+/* Item list (names and order) works on a draft, view.fd, like the option editor. */
+function fdStart(){ view.fd = {order:clone(data.fieldOrder), labels:clone(data.fieldLabels || {})}; }
+const fdName = f => view.fd.labels[f] || FIELDS[f];
+function fdChanges(){
+  const c = {rename:[], order:[]};
+  for (const f of ALL_FIELDS) if (fdName(f) !== fl(f)) c.rename.push({from:fl(f), to:fdName(f)});
+  if (view.fd.order.cond.join() !== data.fieldOrder.cond.join()) c.order.push('撮影条件');
+  if (view.fd.order.cam.join() !== data.fieldOrder.cam.join()) c.order.push('カメラ設定');
+  c.count = c.rename.length + c.order.length;
+  return c;
+}
+function fdChangesHTML(c){
+  const li = c.rename.map(r => `項目名の変更：${esc(r.from)} → ${esc(r.to)}`).concat(c.order.map(g => `並び順の変更：${g}`));
+  return '<ul style="margin:8px 0 0;padding-left:1.2em">' + li.map(x => `<li>${x}</li>`).join('') + '</ul>';
+}
+function fieldList(g){
+  return `<div class="list flist" data-g="${g}">` + view.fd.order[g].map(f => {
+    const name = fdName(f);
+    if (view.renamingField === f){
+      return `<div class="row frow" data-f="${f}"><span class="addrow"><input id="fldInput" type="text" maxlength="20" value="${esc(name)}" aria-label="${esc(FIELDS[f])}の新しい項目名" enterkeyhint="done"><button class="btn small primary" data-a="fld-save" data-f="${f}">決定</button><button class="btn small" data-a="fld-cancel">やめる</button></span></div>`;
+    }
+    const custom = name !== FIELDS[f], pend = name !== fl(f) ? '<span class="pend">名前を変更</span>' : '';
+    const n = f === 'month' ? '<span class="fcnt">固定</span>'
+      : `<button class="fcnt" data-a="opt-open" data-f="${f}" aria-label="${esc(name)}の選択肢を編集">${optList(f).filter(o => !o.hidden).length}件 ›</button>`;
+    return `<div class="row frow" data-f="${f}"><button class="grip" data-f="${f}" aria-label="${esc(name)}を並べ替え（上下の矢印キーでも動かせます）"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button><span class="lbl">${esc(name)}${custom || pend ? '<br>' : ''}${pend}${custom ? ` <span class="cnt" style="white-space:normal">初期：${esc(FIELDS[f])}</span>` : ''}</span><span class="acts">${custom ? `<button class="mini" data-a="fld-reset" data-f="${f}">戻す</button>` : ''}<button class="mini" data-a="fld-start" data-f="${f}">名前</button></span>${n}</div>`;
+  }).join('') + '</div>';
+}
+/* Applies a name still being typed. Returns false when it cannot be used. */
+function fdApplyRename(){
+  const f = view.renamingField, i = $('#fldInput');
+  if (!f || !i) return true;
+  const label = i.value.trim();
+  if (!label){ dialog({title:'名前が空です', body:'項目名を入れてください。初期の名前に戻すときは「戻す」を使ってください。', cancel:null}); return false; }
+  if (ALL_FIELDS.some(x => x !== f && fdName(x) === label)){ dialog({title:'同じ名前の項目があります', body:esc(label) + ' はほかの項目で使っています。別の名前にしてください。', cancel:null}); return false; }
+  if (label === FIELDS[f]) delete view.fd.labels[f]; else view.fd.labels[f] = label;
+  view.renamingField = null;
+  return true;
+}
+async function fdSave(){
+  if (!fdApplyRename()) return false;
+  render();
+  const c = fdChanges();
+  if (!c.count) return true;
+  const ok = await dialog({title:'変更を保存しますか？', body:'次の変更を保存します。登録画面や比較表にも反映されます。' + fdChangesHTML(c), ok:'保存する'});
+  if (!ok) return false;
+  if (!commit(() => { data.fieldOrder = cleanFieldOrder(view.fd.order); data.fieldLabels = cleanFieldLabels(view.fd.labels); })) return false;
+  fdStart(); render(); toast('保存しました');
+  return true;
+}
+/* Before leaving either editor: returns true when it is fine to leave. */
+async function editLeave(){
+  if (view.optField) return odLeave();
+  if (view.tab !== 'options' || !view.fd) return true;
+  if (!fdApplyRename()) return false;
+  render();
+  const c = fdChanges();
+  if (!c.count) return true;
+  const r = await dialog({title:'保存していない変更があります', body:'このまま移動すると、次の変更は保存されません。' + fdChangesHTML(c), ok:'保存して移動', cancel:'編集に戻る', alt:'保存しない'});
+  if (r === 'alt'){ fdStart(); return true; }
+  if (r !== true) return false;
+  if (!commit(() => { data.fieldOrder = cleanFieldOrder(view.fd.order); data.fieldLabels = cleanFieldLabels(view.fd.labels); })) return false;
+  fdStart(); toast('保存しました');
+  return true;
+}
+function fdMove(g, f, d){
+  const a = view.fd.order[g], i = a.indexOf(f), j = i + d;
+  if (i < 0 || j < 0 || j >= a.length) return false;
+  [a[i], a[j]] = [a[j], a[i]];
+  return true;
+}
 function vOptions(){
   if (view.optField) return vOptEditor(view.optField);
-  let h = '<div class="wrap">' + problemBanner() + '<h2 class="sec-h">選択肢</h2><div class="list">';
-  for (const f of OPT_FIELDS){
-    const n = optList(f).filter(o => !o.hidden).length;
-    h += `<button class="row" data-a="opt-open" data-f="${f}"><span class="lbl">${esc(fl(f))}</span><span class="cnt">${n}件 ›</span></button>`;
-  }
-  h += `</div><p class="note">${esc(fl('month'))}は1〜12月で固定です。</p>`;
-  h += '<h2 class="sec-h">項目名</h2><p class="note">「フォトグラファー」「シーン」などの項目名を、使いやすい呼び方に変えられます。記録の中身は変わりません。</p><div class="list">';
-  for (const f of ALL_FIELDS){
-    if (view.renamingField === f){
-      h += `<div class="row"><span class="addrow"><input id="fldInput" type="text" maxlength="20" value="${esc(fl(f))}" aria-label="${esc(FIELDS[f])}の新しい項目名" enterkeyhint="done"><button class="btn small primary" data-a="fld-save" data-f="${f}">保存</button><button class="btn small" data-a="fld-cancel">やめる</button></span></div>`;
-    } else {
-      const changed = !!(data.fieldLabels && data.fieldLabels[f]);
-      h += `<div class="row"><span class="lbl">${esc(fl(f))}${changed ? `<br><span class="cnt">初期の名前：${esc(FIELDS[f])}</span>` : ''}</span><span class="acts">
-        ${changed ? `<button class="mini" data-a="fld-reset" data-f="${f}">戻す</button>` : ''}<button class="mini" data-a="fld-start" data-f="${f}">名前</button></span></div>`;
-    }
-  }
-  h += '</div>';
+  if (!view.fd) fdStart();
+  let h = '<div class="wrap">' + problemBanner() + '<p class="note" style="margin-top:4px">≡ を上下に動かすと並べ替え、「名前」で項目の呼び方を変更、「◯件」で中の選択肢を編集できます。</p>';
+  h += '<h2 class="sec-h">撮影条件</h2>' + fieldList('cond') + '<h2 class="sec-h">カメラ設定</h2>' + fieldList('cam');
+  const c = fdChanges();
+  h += c.count
+    ? `<div class="odbar dirty" role="status"><span><b>未保存の変更 ${c.count}件</b></span><span class="odbtns"><button class="btn small" data-a="fd-discard">元に戻す</button><button class="btn small primary" data-a="fd-save">保存する</button></span></div>`
+    : '<div class="odbar still" role="status"><span>✓ 変更はすべて保存されています</span></div>';
   const n = Object.keys(data.records).length;
   const q = setAside();
   const row = (a, label) => `<button class="row" data-a="${a}"><span class="lbl">${label}</span><span class="cnt">›</span></button>`;
@@ -596,9 +688,9 @@ function sFilter(){
   const count = matchRecords(fd).filter(([, r]) => pids.has(r.photographer)).length;
   return `<button class="back" data-a="close-sheet" aria-label="閉じる"></button>
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="sht"><div class="ph"><h2 id="sht">絞り込み</h2><button class="iconbtn" data-a="close-sheet" aria-label="閉じる"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-  <div class="pb">${sec(esc(fl('scene')), opts('scene'))}${sec(esc(fl('stadium')), opts('stadium'))}
-  <section class="grp"><h3>${esc(fl('month'))}</h3><div class="chips" style="margin-bottom:8px">${months}</div><div class="chips months">${mgrid}</div></section>
-  ${sec(esc(fl('timeslot')), opts('timeslot'))}${sec('表示する' + esc(fl('photographer')), people)}</div>
+  <div class="pb">${condOrder().filter(f => ['scene','stadium','month','timeslot'].includes(f)).map(f => f === 'month'
+    ? `<section class="grp"><h3>${esc(fl('month'))}</h3><div class="chips" style="margin-bottom:8px">${months}</div><div class="chips months">${mgrid}</div></section>`
+    : sec(esc(fl(f)), opts(f))).join('')}${sec('表示する' + esc(fl('photographer')), people)}</div>
   <div class="pf"><button class="btn" data-a="fclear">クリア</button><button class="btn primary" data-a="fapply">この条件で見る（${count}件）</button></div></div>`;
 }
 function pickListHTML(){
@@ -632,7 +724,7 @@ function helpTopics(){
   return [
   {id:'start', title:'はじめに', body:`
     <p><b>${P}の名前は変えられます。</b>最初は「本人」「先輩」「師匠」になっていますが、実際の名前や、自分がわかりやすい呼び名に変えて使ってください。</p>
-    <ol><li>選択肢タブ › ${P} を開く</li><li>変えたい名前の「名前」ボタンをタップ</li><li>新しい名前を入れて「保存」</li></ol>
+    <ol><li>選択肢タブで、${P}の右にある「◯件 ›」をタップ</li><li>変えたい名前の「名前」ボタンをタップし、新しい名前を入れて「決定」</li><li>画面の下の「保存する」をタップ</li></ol>
     <p>比べたい人が増えたら、同じ画面の一番下から追加できます。</p>
     <ul><li>${ST}は最初は空です。登録タブの「＋追加」から足してください</li>
     <li>データはこのiPhoneの中だけに保存されます。ときどきバックアップを書き出しておいてください（「バックアップ」を参照）</li></ul>`},
@@ -654,14 +746,17 @@ function helpTopics(){
     <li>「―」は、その条件の記録がない人です</li>
     <li>人数が多いときは、表を横にスクロールできます。名前の行と項目名は固定されたままです</li>
     <li>「詳細・コピー」（または値をタップ）で詳細を開くと、編集・コピー・削除ができます</li></ul>`},
-  {id:'options', title:'選択肢を編集する', body:`
-    <p>選択肢タブで項目を選ぶと、候補の一覧が開きます。追加・名前の変更・並べ替え・削除は、<b>画面の下の「保存する」を押すまで反映されません。</b>押すと変更の一覧が出るので、確かめてから保存してください。保存していない変更には「新規」「名前を変更」などの印がつきます。</p>
+  {id:'options', title:'項目と選択肢を編集する', body:`
+    <p>選択肢タブには、${P}や${SC}などの項目が並んでいます。</p>
+    <ul><li><b>≡</b>：指で押さえたまま上下に動かすと、項目を並べ替えられます。順番は登録画面・比較表・絞り込みにも反映されます。動かせるのは「撮影条件」「カメラ設定」それぞれの中です</li>
+    <li><b>名前</b>：項目の呼び方を変えます。変えた項目には「戻す」が出て、初期の名前に戻せます。記録の中身は変わりません</li>
+    <li><b>◯件 ›</b>：その項目の中の選択肢を編集します</li></ul>
+    <p>「◯件 ›」を開くと、候補の一覧が出ます。できることは次のとおりです。どちらの画面でも、変更は<b>画面の下の「保存する」を押すまで反映されません。</b>押すと変更の一覧が出るので、確かめてから保存してください。保存していない変更には「新規」「名前を変更」などの印がつきます。</p>
     <ul><li><b>追加</b>：一番下の入力欄から</li>
     <li><b>並べ替え</b>：↑ ↓ ボタンで</li>
     <li><b>名前</b>：名前を変えると、その選択肢を使っている過去の記録も、すべて新しい名前で表示されます。表記の修正向きです。別のものとして分けたいときは、名前を変えずに新しく追加してください</li>
     <li><b>削除・外す</b>：記録で使っていない選択肢は「削除」、記録で使っている選択肢は「外す」になります。外した選択肢は一覧から消えるだけで、記録には残ります。「一覧から外した選択肢」からいつでも戻せます</li>
-    <li>保存しないまま別の画面に移ろうとすると、保存するかどうかを聞かれます。「元に戻す」で、保存していない変更をまとめて取り消せます</li>
-    <li><b>項目名</b>：「${P}」「${SC}」などの項目名そのものも、選択肢タブの下のほうにある「項目名」から変えられます。記録の中身は変わりません</li></ul>`},
+    <li>保存しないまま別の画面に移ろうとすると、保存するかどうかを聞かれます。「元に戻す」で、保存していない変更をまとめて取り消せます</li></ul>`},
   {id:'backup', title:'バックアップ', body:`
     <p>データはこのiPhoneの中だけにあり、ほかの端末とは同期しません。機種変更のときや、万一データが消えたときに戻せるのはバックアップだけです。</p>
     <ul><li><b>書き出す</b>：選択肢タブ › データ ›「バックアップを書き出す」から「"ファイル"に保存」を選びます</li>
@@ -679,7 +774,7 @@ function sHelp(){
 function sDetail(){
   const k = view.detailKey, r = data.records[k];
   if (!r) return '';
-  const rows = [...COND, ...CAM].map(f => `<div><span>${esc(fl(f))}</span><span>${esc(labelOf(f, r[f]) || '―')}</span></div>`).join('');
+  const rows = [...condOrder(), ...camOrder()].map(f => `<div><span>${esc(fl(f))}</span><span>${esc(labelOf(f, r[f]) || '―')}</span></div>`).join('');
   const upd = r.updatedAt ? new Date(r.updatedAt).toLocaleDateString('ja-JP') : '';
   return `<button class="back" data-a="close-sheet" aria-label="閉じる"></button>
   <div class="panel" role="dialog" aria-modal="true" aria-labelledby="sht"><div class="ph"><h2 id="sht">登録済みの設定</h2><button class="iconbtn" data-a="close-sheet" aria-label="閉じる"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
@@ -715,7 +810,7 @@ function toast(msg){
 /* ---------- actions ---------- */
 function compareTable(oldR, newR){
   let rows = '';
-  for (const f of CAM){
+  for (const f of camOrder()){
     const a = labelOf(f, oldR[f]) || '―', b = labelOf(f, newR[f]) || '―';
     rows += `<tr><th>${esc(fs(f))}</th><td>${esc(a)}</td><td class="${a !== b ? 'chg' : ''}">${esc(b)}</td></tr>`;
   }
@@ -723,7 +818,7 @@ function compareTable(oldR, newR){
 }
 async function doSave(){
   const d = view.draft;
-  const miss = REQ.filter(f => d[f] == null || d[f] === '');
+  const miss = condOrder().filter(f => REQ.includes(f)).filter(f => d[f] == null || d[f] === '');
   if (miss.length){
     await dialog({title:'まだ選んでいない項目があります', body:esc(miss.map(f => fl(f)).join('、')) + 'を選んでください。', cancel:null});
     return;
@@ -731,7 +826,7 @@ async function doSave(){
   const key = recKey(d);
   const ex = data.records[key];
   if (ex && key !== view.editingKey){
-    const combo = [labelOf('photographer', d.photographer), labelOf('scene', d.scene), labelOf('stadium', d.stadium), d.month + '月', labelOf('timeslot', d.timeslot)].join('・');
+    const combo = condOrder().filter(f => REQ.includes(f)).map(f => labelOf(f, d[f])).join('・');
     const ok = await dialog({title:'上書きしますか？', body:`「${esc(combo)}」にはすでに設定があります。${compareTable(ex, d)}`, ok:'上書きする', danger:true});
     if (!ok) return;
   }
@@ -760,8 +855,8 @@ function addOption(f, label){
 async function handle(a, ds){
   switch (a){
     case 'tab':
-      if (ds.t !== view.tab && !(await odLeave())) break;
-      if (ds.t !== 'options') view.od = null;
+      if (ds.t !== view.tab && !(await editLeave())) break;
+      if (ds.t !== view.tab){ view.od = null; view.fd = null; }
       view.tab = ds.t; view.sheet = null; view.adding = null; view.renaming = null; view.renamingField = null;
       if (ds.t !== 'options') view.optField = null;
       render(); $('#main').scrollTop = 0; break;
@@ -796,7 +891,7 @@ async function handle(a, ds){
     case 'fapply': ui.filter = view.fdraft; saveUI(); view.sheet = null; render(); break;
     case 'open': view.detailKey = ds.k; view.sheet = 'detail'; renderSheet(); break;
     case 'open-help': view.sheet = 'help'; renderSheet(); break;
-    case 'do-update': location.reload(); break;
+    case 'do-update': if (await editLeave()) location.reload(); break;
     case 'open-pickrec': view.pq = {person:null, q:''}; view.sheet = 'pickrec'; renderSheet(); break;
     case 'pq-person': view.pq.person = ds.v || null; renderSheetKeepScroll(); break;
     case 'pick-rec': {
@@ -821,8 +916,8 @@ async function handle(a, ds){
       if (commit(() => { delete data.records[k]; })){ view.sheet = null; render(); toast('削除しました'); }
       break;
     }
-    case 'opt-open': view.optField = ds.f; odStart(ds.f); view.renaming = null; render(); $('#main').scrollTop = 0; break;
-    case 'opt-back': if (!(await odLeave())) break; view.optField = null; view.od = null; view.renaming = null; render(); break;
+    case 'opt-open': if (!(await editLeave())) break; view.fd = null; view.renamingField = null; view.listTop = $('#main').scrollTop; view.optField = ds.f; odStart(ds.f); view.renaming = null; render(); $('#main').scrollTop = 0; break;
+    case 'opt-back': if (!(await odLeave())) break; view.optField = null; view.od = null; view.renaming = null; render(); $('#main').scrollTop = view.listTop || 0; break;
     case 'opt-add': {
       const i = $('#optAddInput'); if (!i) break;
       const label = i.value.trim(); if (!label) break;
@@ -868,20 +963,18 @@ async function handle(a, ds){
       if (ok){ odStart(view.optField); view.renaming = null; render(); toast('元に戻しました'); }
       break;
     }
-    case 'fld-start': view.renamingField = ds.f; render(); { const i = $('#fldInput'); if (i){ i.focus(); i.select(); } } break;
+    case 'fld-start': if (!fdApplyRename()) break; view.renamingField = ds.f; render(); { const i = $('#fldInput'); if (i){ i.focus(); i.select(); } } break;
     case 'fld-cancel': view.renamingField = null; render(); break;
-    case 'fld-save': {
-      const f = ds.f, i = $('#fldInput'); if (!i) break;
-      const label = i.value.trim();
-      if (!label){ dialog({title:'名前が空です', body:'項目名を入れてください。初期の名前に戻すときは「戻す」を使ってください。', cancel:null}); break; }
-      if (ALL_FIELDS.some(x => x !== f && fl(x) === label)){ dialog({title:'同じ名前の項目があります', body:esc(label) + ' はほかの項目で使っています。別の名前にしてください。', cancel:null}); break; }
-      if (commit(() => { if (label === FIELDS[f]) delete data.fieldLabels[f]; else data.fieldLabels[f] = label; })){ view.renamingField = null; render(); toast('項目名を変えました'); }
-      break;
-    }
+    case 'fld-save': if (fdApplyRename()) render(); break;
     case 'fld-reset': {
       const f = ds.f;
-      if (ALL_FIELDS.some(x => x !== f && fl(x) === FIELDS[f])){ dialog({title:'戻せません', body:'初期の名前「' + esc(FIELDS[f]) + '」を、ほかの項目で使っています。先にそちらの名前を変えてください。', cancel:null}); break; }
-      if (commit(() => { delete data.fieldLabels[f]; })){ render(); toast('初期の名前に戻しました'); }
+      if (ALL_FIELDS.some(x => x !== f && fdName(x) === FIELDS[f])){ dialog({title:'戻せません', body:'初期の名前「' + esc(FIELDS[f]) + '」を、ほかの項目で使っています。先にそちらの名前を変えてください。', cancel:null}); break; }
+      delete view.fd.labels[f]; render(); break;
+    }
+    case 'fd-save': await fdSave(); break;
+    case 'fd-discard': {
+      const ok = await dialog({title:'変更を元に戻しますか？', body:'保存していない変更をすべて取り消して、保存済みの状態に戻します。' + fdChangesHTML(fdChanges()), ok:'元に戻す'});
+      if (ok){ fdStart(); view.renamingField = null; render(); toast('元に戻しました'); }
       break;
     }
     case 'export': await doExport(); break;
@@ -966,6 +1059,7 @@ function checkImport(d){
   if (p.length) return p;
   if (!Number.isInteger(d.nextId) || d.nextId <= maxN) d.nextId = maxN + 1;
   d.fieldLabels = cleanFieldLabels(d.fieldLabels);
+  d.fieldOrder = cleanFieldOrder(d.fieldOrder);
   let n = 0;
   for (const [k, r] of Object.entries(d.records)){
     n++;
@@ -1010,7 +1104,7 @@ $('#fileIn').addEventListener('change', async e => {
   loadProblem = false;
   ui.filter = {scene:null, stadium:null, month:null, timeslot:null, people:null};
   ui.last = cleanDraft(ui.last); saveUI();
-  view.draft = cleanDraft(ui.last); view.editingKey = null; view.copyFrom = false; view.optField = null; view.renaming = null; view.renamingField = null;
+  view.draft = cleanDraft(ui.last); view.editingKey = null; view.copyFrom = false; view.optField = null; view.od = null; view.fd = null; view.renaming = null; view.renamingField = null;
   render(); toast('読み込みました');
 });
 
@@ -1020,6 +1114,49 @@ document.addEventListener('click', e => {
   if (!b || b.disabled) return;
   handle(b.dataset.a, b.dataset);
 });
+/* Drag an item by its ≡ handle. The dragged row stays in the page and its neighbours move around it,
+   because iOS can drop a touch when the touched element itself is moved in the document. */
+let drag = null;
+document.addEventListener('pointerdown', e => {
+  const grip = e.target.closest && e.target.closest('.grip');
+  if (!grip || drag || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  e.preventDefault();
+  const main = $('#main'), row = grip.closest('.frow');
+  drag = {id:e.pointerId, row, list:row.parentNode, main, y:e.clientY, start:e.clientY + main.scrollTop, raf:0};
+  row.classList.add('dragging');
+  const tick = () => {
+    if (!drag) return;
+    const r = main.getBoundingClientRect(), edge = 56;
+    if (drag.y < r.top + edge) main.scrollTop -= 7; else if (drag.y > r.bottom - edge) main.scrollTop += 7;
+    dragPlace(); drag.raf = requestAnimationFrame(tick);
+  };
+  drag.raf = requestAnimationFrame(tick);
+});
+function dragPlace(){
+  const {row, list, main} = drag;
+  let dy = drag.y + main.scrollTop - drag.start, next, prev;
+  while (dy > 0 && (next = row.nextElementSibling) && dy > next.offsetHeight / 2){
+    const h = next.offsetHeight; list.insertBefore(next, row); drag.start += h; dy -= h;
+  }
+  while (dy < 0 && (prev = row.previousElementSibling) && -dy > prev.offsetHeight / 2){
+    const h = prev.offsetHeight; list.insertBefore(prev, row.nextElementSibling); drag.start -= h; dy += h;
+  }
+  if (!row.nextElementSibling) dy = Math.min(dy, 0);
+  if (!row.previousElementSibling) dy = Math.max(dy, 0);
+  row.style.transform = `translateY(${dy}px)`;
+}
+document.addEventListener('pointermove', e => { if (drag && e.pointerId === drag.id){ e.preventDefault(); drag.y = e.clientY; } }, {passive:false});
+function dragEnd(e, keep){
+  if (!drag || e.pointerId !== drag.id) return;
+  const d = drag;
+  if (keep){ d.y = e.clientY; dragPlace(); }
+  cancelAnimationFrame(d.raf); drag = null;
+  if (keep && view.fd) view.fd.order[d.list.dataset.g] = [...d.list.children].map(x => x.dataset.f);
+  if (view.renamingField && !fdApplyRename()) view.renamingField = null;
+  const y = d.main.scrollTop; render(); d.main.scrollTop = y;
+}
+document.addEventListener('pointerup', e => dragEnd(e, true));
+document.addEventListener('pointercancel', e => dragEnd(e, false));
 document.addEventListener('input', e => {
   if (e.target && e.target.id === 'pickQ'){
     view.pq.q = e.target.value;
@@ -1027,6 +1164,12 @@ document.addEventListener('input', e => {
   }
 });
 document.addEventListener('keydown', e => {
+  if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && e.target.classList && e.target.classList.contains('grip') && view.fd){
+    e.preventDefault();
+    const f = e.target.dataset.f, g = e.target.closest('.flist').dataset.g;
+    if (fdMove(g, f, e.key === 'ArrowUp' ? -1 : 1)){ render(); const n = document.querySelector(`.grip[data-f="${f}"]`); if (n) n.focus(); }
+    return;
+  }
   if (e.key === 'Escape'){
     const m = $('#modal');
     if (!m.hidden){ const b = m.querySelector('[data-m="0"]') || m.querySelector('[data-m="1"]'); if (b) b.click(); return; }
