@@ -169,14 +169,16 @@ button.row{cursor:pointer}
 'use strict';
 const KEY = 'shoot-settings:v1';
 const UIKEY = 'shoot-settings:ui:v1';
+const QKEY = KEY + ':unreadable'; // copy of data that could not be read
 const APP_TAG = 'shoot-settings';
-const APP_VERSION = '0.4.0';
+const APP_VERSION = '0.4.1';
 
 const FIELDS = {photographer:'フォトグラファー', scene:'シーン', stadium:'スタジアム', month:'月', timeslot:'時間帯', category:'カテゴリー',
   body:'ボディ', lens:'レンズ', ss:'シャッタースピード', f:'F値', iso:'ISO', metering:'測光モード', wb:'ホワイトバランス'};
 const SHORT = {ss:'SS', metering:'測光', wb:'WB'};
 const COND = ['photographer','scene','stadium','month','timeslot','category'];
 const CAM = ['body','lens','ss','f','iso','metering','wb'];
+const ALL_FIELDS = [...COND, ...CAM]; // used while loading, so it must stay above loadData()
 const REQ = ['photographer','scene','stadium','month','timeslot'];
 const OPT_FIELDS = ['photographer','scene','stadium','timeslot','category','body','lens','ss','f','iso','metering','wb'];
 const DEFAULTS = {
@@ -221,7 +223,7 @@ function loadData(){
     return d;
   } catch(e){
     loadProblem = true;
-    try { localStorage.setItem(KEY + ':unreadable', s); } catch(_){}
+    try { localStorage.setItem(QKEY, s); } catch(_){}
     return makeDefault();
   }
 }
@@ -233,6 +235,10 @@ function persist(){
   } catch(e){ return false; }
 }
 function commit(fn){
+  if (loadProblem){
+    dialog({title:'保存を止めています', body:'前に保存したデータを読み込めていません。このまま保存すると前のデータが消えてしまうため、保存を止めています。<br><br>選択肢タブの「データ」から、バックアップを読み込むか、初期状態から始めるかを選んでください。', cancel:null});
+    return false;
+  }
   const before = JSON.stringify(data);
   fn();
   if (persist()) return true;
@@ -241,6 +247,18 @@ function commit(fn){
   return false;
 }
 let data = loadData();
+/* A copy set aside by an earlier version. Returns null when there is nothing extra in it. */
+function setAside(){
+  try {
+    const q = localStorage.getItem(QKEY);
+    if (!q) return null;
+    if (!loadProblem && q === localStorage.getItem(KEY)){ localStorage.removeItem(QKEY); return null; }
+    let n = null;
+    try { const d = JSON.parse(q); if (validData(d)) n = Object.keys(d.records).length; } catch(e){}
+    return {text:q, count:n};
+  } catch(e){ return null; }
+}
+setAside();
 
 function loadUI(){
   const base = {filter:{scene:null, stadium:null, month:null, timeslot:null, people:null}, last:{}};
@@ -250,7 +268,6 @@ function loadUI(){
 function saveUI(){ try { localStorage.setItem(UIKEY, JSON.stringify(ui)); } catch(e){} }
 let ui = loadUI();
 
-const ALL_FIELDS = [...COND, ...CAM];
 /* Field names the user may rename. Records never store these names, so renaming is display-only. */
 function cleanFieldLabels(v){
   const out = {};
@@ -297,9 +314,12 @@ function render(){
   renderSheet();
 }
 
+function problemBanner(){
+  return loadProblem ? '<div class="banner" style="padding:10px 14px">保存データを読み込めませんでした。前のデータを守るため、保存を止めています。選択肢タブの「データ」から復元できます。</div>' : '';
+}
 function vRegister(){
   let h = '<div class="wrap">';
-  if (loadProblem) h += '<div class="banner">保存データを読み込めなかったため、初期状態で開いています。</div>';
+  h += problemBanner();
   if (view.editingKey) h += '<div class="banner">登録済みの設定を編集しています<button class="link" data-a="cancel-edit">やめる</button></div>';
   else if (view.copyFrom) h += '<div class="banner">コピーした設定です。変える項目を選んで保存してください<button class="link" data-a="cancel-edit">やめる</button></div>';
   if (!view.editingKey && Object.keys(data.records).length){
@@ -356,7 +376,7 @@ function vCompare(){
   const F = ui.filter;
   const people = peopleCols(F);
   const pill = (k, v) => `<button class="pill" data-a="open-filter"><small>${k}</small><b>${esc(v)}</b></button>`;
-  let h = `<div class="fbar">${pill(fl('scene'), F.scene ? labelOf('scene', F.scene) : 'すべて')}${pill(fl('stadium'), F.stadium ? labelOf('stadium', F.stadium) : 'すべて')}${pill('時期', timeLabel(F))}</div>
+  let h = (loadProblem ? `<div style="padding:0 16px">${problemBanner()}</div>` : '') + `<div class="fbar">${pill(fl('scene'), F.scene ? labelOf('scene', F.scene) : 'すべて')}${pill(fl('stadium'), F.stadium ? labelOf('stadium', F.stadium) : 'すべて')}${pill('時期', timeLabel(F))}</div>
     <div class="fsub"><span>${people.length}人を表示</span><button class="link" data-a="open-filter">条件を変える</button></div>`;
   if (!people.length) return h + `<div class="empty">表示する${esc(fl('photographer'))}が選ばれていません。<br>「条件を変える」から選んでください。</div>`;
   const pids = new Set(people.map(p => p.id));
@@ -402,7 +422,7 @@ function vCompare(){
 
 function vOptions(){
   if (view.optField) return vOptEditor(view.optField);
-  let h = '<div class="wrap"><h2 class="sec-h">選択肢</h2><div class="list">';
+  let h = '<div class="wrap">' + problemBanner() + '<h2 class="sec-h">選択肢</h2><div class="list">';
   for (const f of OPT_FIELDS){
     const n = optList(f).filter(o => !o.hidden).length;
     h += `<button class="row" data-a="opt-open" data-f="${f}"><span class="lbl">${esc(fl(f))}</span><span class="cnt">${n}件 ›</span></button>`;
@@ -420,11 +440,18 @@ function vOptions(){
   }
   h += '</div>';
   const n = Object.keys(data.records).length;
-  h += `<h2 class="sec-h">データ</h2><p class="note">記録 ${n}件。データはこのiPhoneの中だけに保存されています。機種変更やもしもの時のために、ときどき書き出しておいてください。</p>
-    <div class="list"><button class="row" data-a="export"><span class="lbl">バックアップを書き出す</span><span class="cnt">›</span></button>
-    <button class="row" data-a="copy-backup"><span class="lbl">バックアップをコピー（テキスト）</span><span class="cnt">›</span></button>
-    <button class="row" data-a="import"><span class="lbl">バックアップから読み込む</span><span class="cnt">›</span></button></div>
-    <p class="note">バージョン ${APP_VERSION}</p></div>`;
+  const q = setAside();
+  const row = (a, label) => `<button class="row" data-a="${a}"><span class="lbl">${label}</span><span class="cnt">›</span></button>`;
+  if (loadProblem){
+    h += `<h2 class="sec-h">データ</h2><p class="note">保存データを読み込めませんでした。前のデータは消さずに残してあります。</p><div class="list">
+      ${row('import', 'バックアップから読み込む')}${q ? row('export-aside', '読み込めなかったデータを書き出す') : ''}${row('start-fresh', '初期状態から始める')}</div>`;
+  } else {
+    h += `<h2 class="sec-h">データ</h2><p class="note">記録 ${n}件。データはこのiPhoneの中だけに保存されています。機種変更やもしもの時のために、ときどき書き出しておいてください。</p>
+      <div class="list">${row('export', 'バックアップを書き出す')}${row('copy-backup', 'バックアップをコピー（テキスト）')}${row('import', 'バックアップから読み込む')}</div>`;
+    if (q) h += `<h2 class="sec-h">以前のデータの控え</h2><p class="note">前の版で読み込めなかったデータの控えが残っています${q.count == null ? '' : `（記録 ${q.count}件）`}。書き出したファイルは「バックアップから読み込む」で戻せます。不要なら削除してかまいません。</p>
+      <div class="list">${row('export-aside', '控えを書き出す')}${row('drop-aside', '控えを削除する')}</div>`;
+  }
+  h += `<p class="note">バージョン ${APP_VERSION}</p></div>`;
   return h;
 }
 /* Option editor works on a draft copy (view.od). Nothing is stored until 「保存する」. */
@@ -858,6 +885,23 @@ async function handle(a, ds){
       break;
     }
     case 'export': await doExport(); break;
+    case 'export-aside': {
+      const q = setAside(); if (!q) break;
+      const text = q.count == null ? q.text : JSON.stringify({app:APP_TAG, version:1, exportedAt:new Date().toISOString(), data:JSON.parse(q.text)}, null, 2);
+      await saveFile(text, `shoot-settings-hikae-${ymd()}.json`); break;
+    }
+    case 'drop-aside': {
+      const ok = await dialog({title:'控えを削除しますか？', body:'今のデータはそのまま残ります。控えは元に戻せません。', ok:'削除する', danger:true});
+      if (ok){ try { localStorage.removeItem(QKEY); } catch(e){} render(); toast('控えを削除しました'); }
+      break;
+    }
+    case 'start-fresh': {
+      const ok = await dialog({title:'初期状態から始めますか？', body:'前のデータを使わずに、まっさらな状態で使い始めます。読み込めなかったデータの控えは残ります。', ok:'初期状態から始める', danger:true});
+      if (!ok) break;
+      if (persist()){ loadProblem = false; render(); toast('初期状態で始めました'); }
+      else dialog({title:'保存できませんでした', body:'端末の保存領域に書き込めませんでした。', cancel:null});
+      break;
+    }
     case 'copy-backup':
       try {
         await navigator.clipboard.writeText(JSON.stringify({app:APP_TAG, version:1, exportedAt:new Date().toISOString(), data}));
@@ -876,9 +920,10 @@ function renderSheetKeepScroll(){
 
 /* ---------- backup ---------- */
 function ymd(){ const d = new Date(); return d.getFullYear() + String(d.getMonth() + 1).padStart(2,'0') + String(d.getDate()).padStart(2,'0'); }
-async function doExport(){
-  const text = JSON.stringify({app:APP_TAG, version:1, exportedAt:new Date().toISOString(), data}, null, 2);
-  const name = `shoot-settings-${ymd()}.json`;
+function doExport(){
+  return saveFile(JSON.stringify({app:APP_TAG, version:1, exportedAt:new Date().toISOString(), data}, null, 2), `shoot-settings-${ymd()}.json`);
+}
+async function saveFile(text, name){
   let file = null;
   try { file = new File([text], name, {type:'application/json'}); } catch(e){}
   try {
@@ -958,7 +1003,7 @@ $('#fileIn').addEventListener('change', async e => {
   data = obj.data;
   for (const f of OPT_FIELDS) if (!Array.isArray(data.options[f])) data.options[f] = [];
   if (!persist()){
-    data = backup; persist();
+    data = backup; if (!loadProblem) persist();
     dialog({title:'読み込めませんでした', body:'保存に失敗したため、元のデータのままにしています。', cancel:null});
     return;
   }
